@@ -1,0 +1,25 @@
+package io.correcta.assessment.api
+
+/**
+ * Public API of the assessment module for the other modules.
+ *
+ * Other modules use this package only: never the assessment entities, repositories or services. Enum values travel as
+ * their names. Lookups that need a resource throw [io.correcta.core.exceptions.NotFoundException] when it is missing.
+ */
+interface AssessmentApi {
+
+  /** The assessment, or null when it does not exist. */
+  fun findAssessment(assessmentId: String): AssessmentView?
+
+  /** Whether the session of [studentProfileId] still accepts submissions. Throws `NotFoundException` without a session. */
+  fun getSessionSubmissionStatus(assessmentId: String, studentProfileId: String): SessionSubmissionStatusView
+
+  /**
+   * The question with the code draft of [language] and its test cases of [types] (every type when null or empty),
+   * with every field visible. Throws `NotFoundException` when the question does not exist or does not accept [language].
+   */
+  fun getQuestion(assessmentId: String, questionId: String, language: String, types: Collection<String>? = null): AssessmentQuestionView
+
+  /** Every question of the assessment, ordered by position. Empty when the assessment has none. */
+  fun findQuestions(assessmentId: String): List<AssessmentQuestionSummaryView>
+}
