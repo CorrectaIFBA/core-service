@@ -36,8 +36,8 @@ class AuthenticationServiceTest {
     every { credentialRepository.findByLogin("pending") } returns Fixtures.profile(password = null).accountCredential
     every { passwordEncoder.matches(any(), any()) } returns false
 
-    assertThrows<BadRequestException> { service.doUserLogin(LoginUserRequest("nobody", "pw"), clientInfo) }
-    assertThrows<BadRequestException> { service.doUserLogin(LoginUserRequest("pending", "pw"), clientInfo) }
+    assertThrows<BadRequestException> { service.loginWithPassword(LoginUserRequest("nobody", "pw"), clientInfo) }
+    assertThrows<BadRequestException> { service.loginWithPassword(LoginUserRequest("pending", "pw"), clientInfo) }
 
     verify(exactly = 2) { passwordEncoder.matches("pw", match { it.startsWith("$2a$10$") }) }
   }
@@ -49,8 +49,8 @@ class AuthenticationServiceTest {
     every { passwordEncoder.matches("wrong", "hashed-password") } returns false
     every { passwordEncoder.matches("right", "hashed-password") } returns true
 
-    assertThrows<BadRequestException> { service.doUserLogin(LoginUserRequest("ana", "wrong"), clientInfo) }
-    assertThrows<ForbiddenException> { service.doUserLogin(LoginUserRequest("old", "right"), clientInfo) }
+    assertThrows<BadRequestException> { service.loginWithPassword(LoginUserRequest("ana", "wrong"), clientInfo) }
+    assertThrows<ForbiddenException> { service.loginWithPassword(LoginUserRequest("old", "right"), clientInfo) }
   }
 
   @Test
@@ -59,10 +59,10 @@ class AuthenticationServiceTest {
     val session = Fixtures.session(credential)
     every { credentialRepository.findByLogin("ana") } returns credential
     every { passwordEncoder.matches("right", "hashed-password") } returns true
-    every { sessionService.createNewSession(credential, clientInfo) } returns session
+    every { sessionService.createSession(credential, clientInfo) } returns session
     every { tokenService.issueTokens(credential, session) } returns tokens
 
-    assertSame(tokens, service.doUserLogin(LoginUserRequest("ana", "right"), clientInfo))
+    assertSame(tokens, service.loginWithPassword(LoginUserRequest("ana", "right"), clientInfo))
   }
 
   @Test
@@ -70,19 +70,19 @@ class AuthenticationServiceTest {
     val session = Fixtures.session()
     val refreshToken = AccountRefreshToken(session = session, tokenHash = "h")
     every { tokenService.findRefreshTokenForUpdate("raw") } returns refreshToken
-    every { sessionService.requireActiveSession("session-1") } returns session
+    every { sessionService.getActiveSession("session-1") } returns session
     every { tokenService.rotateTokens(session, refreshToken) } returns tokens
 
-    assertSame(tokens, service.doRefreshToken("raw"))
+    assertSame(tokens, service.refreshTokens("raw"))
     verify { tokenService.validateRefreshToken(refreshToken) }
 
     every { tokenService.findRefreshTokenForUpdate("orphan") } returns AccountRefreshToken(session = Fixtures.session(id = null), tokenHash = "h")
-    assertThrows<IllegalArgumentException> { service.doRefreshToken("orphan") }
+    assertThrows<IllegalArgumentException> { service.refreshTokens("orphan") }
   }
 
   @Test
   fun `logout revokes the session and its refresh tokens`() {
-    service.doLogOut("session-1")
+    service.logout("session-1")
 
     verify { sessionService.revokeSession("session-1", "USER_LOGOUT") }
     verify { refreshTokenRepository.revokeAllBySessionId("session-1", any()) }

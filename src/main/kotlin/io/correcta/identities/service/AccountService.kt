@@ -5,6 +5,7 @@ import io.correcta.core.exceptions.ConflictException
 import io.correcta.core.exceptions.InternalServerErrorException
 import io.correcta.core.exceptions.UnauthorizedException
 import io.correcta.core.security.ProfilePrincipal
+import io.correcta.core.security.ScopeEvaluatorComponent
 import io.correcta.identities.entities.AccountActivation
 import io.correcta.identities.entities.AccountCredential
 import io.correcta.identities.entities.InstitutionalProfile
@@ -38,15 +39,13 @@ class AccountService(
   val passwordEncoder: PasswordEncoder,
   val sessionService: SessionService,
   val accountActivationMailer: AccountActivationMailer,
+  val scopeEvaluator: ScopeEvaluatorComponent,
 ) {
 
   /** Returns the account data of the authenticated session. Throws [UnauthorizedException] when the session is revoked or expired. */
   @Transactional(readOnly = true)
   fun getSelfAccountInfo(): GetSelfAccountInfoResponse {
-    val authentication = SecurityContextHolder.getContext().authentication
-    val principal = authentication.principal as? ProfilePrincipal
-      ?: throw InternalServerErrorException("Falha ao recuperar o principal da autenticação")
-
+    val principal = scopeEvaluator.authenticatedProfile()
     val session = accountSessionRepository.findById(principal.requireSessionId()).orElse(null)
       ?: throw InternalServerErrorException("Sessão não encontrada para esta solicitação. Por favor, contate a gerência de registros acadêmicos.")
 
@@ -58,12 +57,10 @@ class AccountService(
     return GetSelfAccountInfoResponse.fromSession(session)
   }
 
-  /** Throws [ConflictException] when the login of [request] is already in use. */
+  /** Throws [ConflictException] (409) when the login of [request] is already in use. */
   @Transactional(readOnly = true)
-  fun checkIfCredentialExists(request: CreateCredentialRequest) {
-    val existingCredential = accountCredentialRepository.findByLogin(request.login)
-
-    if (existingCredential != null) {
+  fun assertLoginAvailable(request: CreateCredentialRequest) {
+    if (accountCredentialRepository.findByLogin(request.login) != null) {
       throw ConflictException("O login '${request.login}' já está em uso. Por favor, escolha outro login.")
     }
   }
@@ -80,7 +77,7 @@ class AccountService(
 
     institutionalProfile.accountCredential = accountCredential
 
-    issueAccountActivation(institutionalProfile, accountCredential)
+    sendNewAccountActivation(institutionalProfile, accountCredential)
   }
 
   /** Consumes the pending activations of a PENDING profile and sends a new activation e-mail. Throws [ConflictException] for other states. */
@@ -94,11 +91,11 @@ class AccountService(
       throw ConflictException("O perfil institucional está inativo.")
     }
 
-    val accountCredential = requireAccountCredential(institutionalProfile)
+    val accountCredential = getAccountCredential(institutionalProfile)
 
     accountActivationRepository.markAllAsConsumedByAccountCredentialId(accountCredential.id!!, Instant.now())
 
-    issueAccountActivation(institutionalProfile, accountCredential)
+    sendNewAccountActivation(institutionalProfile, accountCredential)
   }
 
   /**
@@ -108,9 +105,9 @@ class AccountService(
    */
   @Transactional
   fun revokeProfileAccess(institutionalProfile: InstitutionalProfile) {
-    val principal = getAuthenticatedProfile()
+    val principal = scopeEvaluator.authenticatedProfile()
 
-    ensureProfileCanBeDeactivated(institutionalProfile, principal)
+    assertProfileCanBeDeactivated(institutionalProfile, principal)
 
     institutionalProfile.state = InstitutionalProfileState.INACTIVE
     institutionalProfile.active = false
@@ -118,7 +115,7 @@ class AccountService(
     institutionalProfileRepository.save(institutionalProfile)
 
     accountActivationRepository.markAllAsConsumedByAccountCredentialId(
-      requireAccountCredential(institutionalProfile).id!!,
+      getAccountCredential(institutionalProfile).id!!,
       Instant.now(),
     )
 
@@ -135,13 +132,9 @@ class AccountService(
       throw ConflictException("O perfil institucional não está inativo.")
     }
 
-    val accountCredential = requireAccountCredential(institutionalProfile)
+    val accountCredential = getAccountCredential(institutionalProfile)
 
-    institutionalProfile.state = if (accountCredential.password != null) {
-      InstitutionalProfileState.ACTIVE
-    } else {
-      InstitutionalProfileState.PENDING
-    }
+    institutionalProfile.state = if (accountCredential.password != null) InstitutionalProfileState.ACTIVE else InstitutionalProfileState.PENDING
     institutionalProfile.active = true
 
     institutionalProfileRepository.save(institutionalProfile)
@@ -169,13 +162,14 @@ class AccountService(
 
   /** True when no STAFF profile exists. */
   @Transactional(readOnly = true)
-  fun isNecessaryToCreateFirstStaffAccount(): Boolean {
-    val count = institutionalProfileRepository.countByType(InstitutionalProfileType.STAFF)
+  fun hasNoStaffProfile(): Boolean = institutionalProfileRepository.countByType(InstitutionalProfileType.STAFF) == 0L
 
-    return count == 0L
-  }
+  /** Finds the activation of the raw [token]. Throws [UnauthorizedException] (401) when it is unknown. */
+  @Transactional
+  fun getActivationByToken(token: String): AccountActivation = accountActivationRepository.findByTokenHash(token.toSha256Hash())
+    ?: throw UnauthorizedException("Ativação não encontrada para este token. Por favor, contate a gerência de registros acadêmicos.")
 
-  private fun issueAccountActivation(institutionalProfile: InstitutionalProfile, accountCredential: AccountCredential) {
+  private fun sendNewAccountActivation(institutionalProfile: InstitutionalProfile, accountCredential: AccountCredential) {
     val token = generateSecureStatelessToken()
 
     val accountActivation = accountActivationRepository.save(
@@ -193,7 +187,7 @@ class AccountService(
     )
   }
 
-  private fun ensureProfileCanBeDeactivated(institutionalProfile: InstitutionalProfile, principal: ProfilePrincipal) {
+  private fun assertProfileCanBeDeactivated(institutionalProfile: InstitutionalProfile, principal: ProfilePrincipal) {
     if (institutionalProfile.state == InstitutionalProfileState.INACTIVE) {
       throw ConflictException("O perfil institucional já está inativo.")
     }
@@ -205,33 +199,15 @@ class AccountService(
     val isActiveStaffProfile = institutionalProfile.type == InstitutionalProfileType.STAFF &&
       institutionalProfile.state == InstitutionalProfileState.ACTIVE
 
-    if (isActiveStaffProfile && institutionalProfileRepository.countByTypeAndState(
-        InstitutionalProfileType.STAFF,
-        InstitutionalProfileState.ACTIVE,
-      ) <= 1
-    ) {
+    if (isActiveStaffProfile && countActiveStaffProfiles() <= 1) {
       throw ConflictException("Não é possível desativar o último perfil institucional do tipo STAFF ativo.")
     }
   }
 
-  private fun requireAccountCredential(institutionalProfile: InstitutionalProfile): AccountCredential = institutionalProfile.accountCredential
+  private fun countActiveStaffProfiles(): Long = institutionalProfileRepository.countByTypeAndState(InstitutionalProfileType.STAFF, InstitutionalProfileState.ACTIVE)
+
+  private fun getAccountCredential(institutionalProfile: InstitutionalProfile): AccountCredential = institutionalProfile.accountCredential
     ?: throw InternalServerErrorException("Credencial não encontrada para este perfil institucional. Por favor, contate a gerência de registros acadêmicos.")
-
-  private fun getAuthenticatedProfile(): ProfilePrincipal {
-    val authentication = SecurityContextHolder.getContext().authentication
-
-    return authentication.principal as? ProfilePrincipal
-      ?: throw InternalServerErrorException("Falha ao recuperar o principal da autenticação")
-  }
-
-  /** Finds the activation of the raw [token]. Throws [UnauthorizedException] when it is unknown. */
-  @Transactional
-  fun getActivationByToken(token: String): AccountActivation {
-    val tokenHash = token.toSha256Hash()
-
-    return accountActivationRepository.findByTokenHash(tokenHash)
-      ?: throw UnauthorizedException("Ativação não encontrada para este token. Por favor, contate a gerência de registros acadêmicos.")
-  }
 
   companion object {
     private const val ACTIVATION_VALIDITY_DAYS = 7L

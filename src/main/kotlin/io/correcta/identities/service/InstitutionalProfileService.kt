@@ -30,7 +30,6 @@ import org.springframework.transaction.annotation.Transactional
 @Service
 class InstitutionalProfileService(
   val institutionalProfileRepository: InstitutionalProfileRepository,
-
   val accountService: AccountService,
   val personService: PersonService,
 ) {
@@ -43,11 +42,11 @@ class InstitutionalProfileService(
    */
   @Transactional
   fun createInstitutionalProfile(request: CreateInstitutionalProfileRequest): InstitutionalProfile {
-    validateCredential(request)
+    accountService.assertLoginAvailable(request.credential)
 
-    val person = personService.resolvePerson(request.person)
+    val person = personService.findOrCreatePerson(request.person)
 
-    ensureProfileCanBeEnabled(person, request.type)
+    assertProfileCanBeEnabled(person, request.type)
 
     val institutionalProfile = institutionalProfileRepository.save(
       InstitutionalProfile(
@@ -81,21 +80,21 @@ class InstitutionalProfileService(
 
   /** Returns the profile [profileId]. Throws [NotFoundException] when it does not exist. */
   @Transactional(readOnly = true)
-  fun getInstitutionalProfileById(profileId: String): GetInstitutionalProfileResponse = GetInstitutionalProfileResponse.fromInstitutionalProfile(requireInstitutionalProfile(profileId))
+  fun getInstitutionalProfileById(profileId: String): GetInstitutionalProfileResponse = GetInstitutionalProfileResponse.fromInstitutionalProfile(getInstitutionalProfile(profileId))
 
   /** Returns the lookup data of the profile [profileId]. Throws [NotFoundException] when it does not exist. */
   @Transactional(readOnly = true)
-  fun getProfileLookup(profileId: String): GetProfileLookupResponse = GetProfileLookupResponse.fromInstitutionalProfile(requireInstitutionalProfile(profileId))
+  fun getProfileLookup(profileId: String): GetProfileLookupResponse = GetProfileLookupResponse.fromInstitutionalProfile(getInstitutionalProfile(profileId))
 
   /** Returns the lookup data of the requested profiles, in request order, and the unknown IDs. */
   @Transactional(readOnly = true)
   fun lookupProfiles(request: ProfileBatchLookupRequest): ProfileBatchLookupResponse {
     val profileIds = request.profileIds.distinct()
-    val profiles = institutionalProfileRepository.findAllByIdIn(profileIds).associateBy { it.id!! }
+    val profilesById = institutionalProfileRepository.findAllByIdIn(profileIds).associateBy { it.id!! }
 
     return ProfileBatchLookupResponse(
-      profiles = profileIds.mapNotNull { profiles[it] }.map(GetProfileLookupResponse::fromInstitutionalProfile),
-      notFoundProfileIds = profileIds.filterNot(profiles::containsKey),
+      profiles = profileIds.mapNotNull { profilesById[it] }.map(GetProfileLookupResponse::fromInstitutionalProfile),
+      notFoundProfileIds = profileIds.filterNot(profilesById::containsKey),
     )
   }
 
@@ -107,9 +106,11 @@ class InstitutionalProfileService(
   @Transactional(readOnly = true)
   fun searchProfileLookups(search: String, type: InstitutionalProfileType?, size: Int): List<GetProfileLookupResponse> {
     val term = search.trim()
+
     if (term.length < MIN_LOOKUP_SEARCH_LENGTH) {
       throw BadRequestException("A busca deve ter pelo menos $MIN_LOOKUP_SEARCH_LENGTH caracteres.")
     }
+
     if (size !in 1..MAX_LOOKUP_SEARCH_SIZE) {
       throw BadRequestException("O tamanho deve estar entre 1 e $MAX_LOOKUP_SEARCH_SIZE.")
     }
@@ -129,7 +130,7 @@ class InstitutionalProfileService(
     profileId: String,
     request: UpdateInstitutionalProfileRequest,
   ): GetInstitutionalProfileResponse {
-    val institutionalProfile = requireInstitutionalProfile(profileId)
+    val institutionalProfile = getInstitutionalProfile(profileId)
 
     institutionalProfile.email = request.email.trim()
 
@@ -141,13 +142,13 @@ class InstitutionalProfileService(
   /** Sends a new activation e-mail for the profile [profileId]. */
   @Transactional
   fun resendAccountActivation(profileId: String) {
-    accountService.resendAccountActivation(requireInstitutionalProfile(profileId))
+    accountService.resendAccountActivation(getInstitutionalProfile(profileId))
   }
 
   /** Deactivates the profile [profileId]. See [AccountService.revokeProfileAccess]. */
   @Transactional
   fun deactivateInstitutionalProfile(profileId: String): GetInstitutionalProfileResponse {
-    val institutionalProfile = requireInstitutionalProfile(profileId)
+    val institutionalProfile = getInstitutionalProfile(profileId)
 
     accountService.revokeProfileAccess(institutionalProfile)
 
@@ -157,10 +158,10 @@ class InstitutionalProfileService(
   /** Reactivates the profile [profileId] when its person is active and has no other non-inactive profile of the same type. */
   @Transactional
   fun reactivateInstitutionalProfile(profileId: String): GetInstitutionalProfileResponse {
-    val institutionalProfile = requireInstitutionalProfile(profileId)
+    val institutionalProfile = getInstitutionalProfile(profileId)
 
     if (institutionalProfile.state == InstitutionalProfileState.INACTIVE) {
-      ensureProfileCanBeEnabled(institutionalProfile.person, institutionalProfile.type)
+      assertProfileCanBeEnabled(institutionalProfile.person, institutionalProfile.type)
     }
 
     accountService.restoreProfileAccess(institutionalProfile)
@@ -168,12 +169,8 @@ class InstitutionalProfileService(
     return GetInstitutionalProfileResponse.fromInstitutionalProfile(institutionalProfile)
   }
 
-  /** Throws [ConflictException] when the requested login is already in use. */
-  fun validateCredential(request: CreateInstitutionalProfileRequest) {
-    accountService.checkIfCredentialExists(request.credential)
-  }
-
-  private fun ensureProfileCanBeEnabled(person: Person, type: InstitutionalProfileType) {
+  /** Throws [ConflictException] (409) when the person is inactive or already has a non-inactive profile of [type]. */
+  private fun assertProfileCanBeEnabled(person: Person, type: InstitutionalProfileType) {
     if (!person.active) {
       throw ConflictException("A pessoa associada a este perfil institucional está inativa.")
     }
@@ -183,8 +180,9 @@ class InstitutionalProfileService(
     }
   }
 
-  private fun requireInstitutionalProfile(profileId: String): InstitutionalProfile = institutionalProfileRepository.findById(profileId).orElse(null)
-    ?: throw NotFoundException("Perfil institucional não encontrado.")
+  private fun getInstitutionalProfile(profileId: String): InstitutionalProfile = institutionalProfileRepository.findById(profileId).orElseThrow {
+    NotFoundException("Perfil institucional não encontrado.")
+  }
 
   companion object {
     private val SORTABLE_FIELDS = setOf("createdAt", "updatedAt", "email", "type", "state")

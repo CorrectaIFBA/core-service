@@ -38,7 +38,7 @@ class AssessmentQuestionTestcaseServiceTest {
   private val accessService = mock<AssessmentAccessService>()
   private val sessionRepository = mock<AssessmentSessionRepository>()
 
-  private val service = AssessmentQuestionTestcaseService(testcaseRepository, questionRepository, accessService, sessionRepository)
+  private val service = AssessmentQuestionTestcaseService(testcaseRepository, accessService, sessionRepository, AssessmentQuestionReader(questionRepository, testcaseRepository))
 
   private val assessment = assessment()
   private val question = question(assessment)
@@ -95,7 +95,7 @@ class AssessmentQuestionTestcaseServiceTest {
   @Test
   fun `exposes its dependencies`() {
     assertSame(testcaseRepository, service.assessmentQuestionTestcaseRepository)
-    assertSame(questionRepository, service.assessmentQuestionRepository)
+    assertSame(questionRepository, service.assessmentQuestionReader.assessmentQuestionRepository)
     assertSame(accessService, service.assessmentAccessService)
     assertSame(sessionRepository, service.assessmentSessionRepository)
   }

@@ -21,9 +21,9 @@ class AuthenticationControllerImpl(
     request: HttpServletRequest,
     body: LoginUserRequest,
   ): ResponseEntity<TokenResponse> {
-    val clientInfo = clientInfoResolver.resolve(request)
+    val clientInfo = clientInfoResolver.resolveClientInfo(request)
 
-    val tokenResponse = authenticationService.doUserLogin(
+    val tokenResponse = authenticationService.loginWithPassword(
       request = body,
       clientInfo = clientInfo,
     )
@@ -32,7 +32,7 @@ class AuthenticationControllerImpl(
   }
 
   override fun logoutUser(principal: ProfilePrincipal): ResponseEntity<Void> {
-    authenticationService.doLogOut(
+    authenticationService.logout(
       sessionId = principal.requireSessionId(),
     )
 
@@ -40,7 +40,7 @@ class AuthenticationControllerImpl(
   }
 
   override fun refreshAccessToken(request: RefreshTokenRequest): ResponseEntity<TokenResponse> {
-    val tokenResponse = authenticationService.doRefreshToken(
+    val tokenResponse = authenticationService.refreshTokens(
       rawRefreshToken = request.refreshToken,
     )
 

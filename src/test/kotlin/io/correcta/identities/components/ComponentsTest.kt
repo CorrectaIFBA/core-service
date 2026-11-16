@@ -98,11 +98,11 @@ class ComponentsTest {
     val ensurer = FirstStaffAccountEnsurer(accountService, properties, profileService)
     val request = slot<CreateInstitutionalProfileRequest>()
 
-    every { accountService.isNecessaryToCreateFirstStaffAccount() } returns false
+    every { accountService.hasNoStaffProfile() } returns false
     ensurer.run()
     verify(exactly = 0) { profileService.createInstitutionalProfile(any()) }
 
-    every { accountService.isNecessaryToCreateFirstStaffAccount() } returns true
+    every { accountService.hasNoStaffProfile() } returns true
     every { profileService.createInstitutionalProfile(capture(request)) } returns Fixtures.profile()
     ensurer.run()
 

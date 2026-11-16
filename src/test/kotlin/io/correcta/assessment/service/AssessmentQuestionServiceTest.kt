@@ -40,7 +40,7 @@ class AssessmentQuestionServiceTest {
   private val sessionRepository = mock<AssessmentSessionRepository>()
   private val testcaseRepository = mock<AssessmentQuestionTestcaseRepository>()
 
-  private val service = AssessmentQuestionService(questionRepository, accessService, sessionRepository, testcaseRepository)
+  private val service = AssessmentQuestionService(questionRepository, accessService, sessionRepository, testcaseRepository, AssessmentQuestionReader(questionRepository, testcaseRepository))
 
   private val assessment = assessment()
   private val question = question(assessment)

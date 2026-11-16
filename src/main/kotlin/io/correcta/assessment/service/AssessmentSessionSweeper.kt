@@ -2,7 +2,6 @@ package io.correcta.assessment.service
 
 import io.correcta.assessment.entities.AssessmentSessionState
 import io.correcta.assessment.repositories.AssessmentSessionRepository
-import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
@@ -16,20 +15,24 @@ class AssessmentSessionSweeper(
   val assessmentSessionService: AssessmentSessionService,
 ) {
 
-  private val log: Logger = LoggerFactory.getLogger(AssessmentSessionSweeper::class.java)
-
-  /** Refreshes every running session. A failure in one session does not stop the others. */
+  /** Expires every running session whose time ran out. A failure in one session does not stop the others. */
   @Scheduled(
     fixedDelayString = "\${sessions.sweep-interval-ms:60000}",
     initialDelayString = "\${sessions.sweep-interval-ms:60000}",
   )
-  fun sweep() {
-    assessmentSessionRepository.findByState(AssessmentSessionState.IN_PROGRESS).forEach { session ->
+  fun expireTimedOutSessions() {
+    val runningSessions = assessmentSessionRepository.findByState(AssessmentSessionState.IN_PROGRESS)
+
+    for (session in runningSessions) {
       try {
-        assessmentSessionService.refreshSession(session.id!!)
+        assessmentSessionService.expireSessionIfTimeRanOut(session.id!!)
       } catch (exception: RuntimeException) {
-        log.error("Failed to refresh session {}", session.id, exception)
+        log.error("Failed to expire session {}", session.id, exception)
       }
     }
+  }
+
+  companion object {
+    private val log = LoggerFactory.getLogger(AssessmentSessionSweeper::class.java)
   }
 }

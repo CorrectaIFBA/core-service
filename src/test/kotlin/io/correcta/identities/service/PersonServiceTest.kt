@@ -136,7 +136,7 @@ class PersonServiceTest {
     every { personRepository.findByDocumentNumber(Fixtures.VALID_CPF) } returns existing
     every { personRepository.findByDocumentNumber("11144477735") } returns null
 
-    assertSame(existing, service.resolvePerson(PersonReferenceRequest("529.982.247-25")))
-    assertEquals("person-new", service.resolvePerson(PersonReferenceRequest("111.444.777-35", "Caio")).id)
+    assertSame(existing, service.findOrCreatePerson(PersonReferenceRequest("529.982.247-25")))
+    assertEquals("person-new", service.findOrCreatePerson(PersonReferenceRequest("111.444.777-35", "Caio")).id)
   }
 }

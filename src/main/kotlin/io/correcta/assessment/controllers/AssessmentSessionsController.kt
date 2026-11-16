@@ -39,7 +39,7 @@ interface AssessmentSessionsController {
   /** Records that the coding page is still open and adds the elapsed time to the session. */
   @PostMapping("/me/heartbeat")
   @IsLoggedUser
-  fun heartbeat(@PathVariable assessmentId: String): GetAssessmentSessionResponse
+  fun recordHeartbeat(@PathVariable assessmentId: String): GetAssessmentSessionResponse
 
   /** Lists the sessions of the assessment. Faculty only. */
   @GetMapping
@@ -66,7 +66,7 @@ interface AssessmentSessionsController {
   /** Counts the sessions of the assessment per state. Faculty only. */
   @GetMapping("/summary")
   @IsLoggedUser
-  fun countSessions(@PathVariable assessmentId: String): Map<AssessmentSessionState, Long>
+  fun countSessionsByState(@PathVariable assessmentId: String): Map<AssessmentSessionState, Long>
 
   /** Returns one session of the assessment. Faculty only. */
   @GetMapping("/{sessionId}")

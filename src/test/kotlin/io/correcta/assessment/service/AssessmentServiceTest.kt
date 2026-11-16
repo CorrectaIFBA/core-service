@@ -228,7 +228,7 @@ class AssessmentServiceTest {
     assertThrows<ConflictException> { service.publishAssessment(assessmentId) }
 
     assertEquals(AssessmentState.ARCHIVED, service.archiveAssessment(assessmentId).state)
-    verify(sessionService).finishSessionsOnArchive(assessment)
+    verify(sessionService).expireRunningSessionsOfArchivedAssessment(assessment)
     assertThrows<ConflictException> { service.archiveAssessment(assessmentId) }
   }
 

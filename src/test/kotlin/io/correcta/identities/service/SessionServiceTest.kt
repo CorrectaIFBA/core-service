@@ -2,6 +2,7 @@ package io.correcta.identities.service
 
 import io.correcta.core.exceptions.InternalServerErrorException
 import io.correcta.core.exceptions.UnauthorizedException
+import io.correcta.core.security.ScopeEvaluatorComponent
 import io.correcta.identities.entities.AccountSession
 import io.correcta.identities.entities.InstitutionalProfileType
 import io.correcta.identities.models.request.ClientInfo
@@ -27,7 +28,7 @@ class SessionServiceTest {
 
   private val sessionRepository = mockk<AccountSessionRepository>()
   private val refreshTokenRepository = mockk<AccountRefreshTokenRepository>(relaxed = true)
-  private val service = SessionService(sessionRepository, refreshTokenRepository)
+  private val service = SessionService(sessionRepository, refreshTokenRepository, ScopeEvaluatorComponent())
 
   init {
     every { sessionRepository.save(any()) } answers { firstArg() }
@@ -42,7 +43,7 @@ class SessionServiceTest {
     val credential = Fixtures.profile().accountCredential!!
     val info = ClientInfo("agent", "200.1.1.1", "Desktop", "PC", "Linux", "Firefox", "BR", "Bahia", "Salvador")
 
-    val session = service.createNewSession(credential, info)
+    val session = service.createSession(credential, info)
 
     assertSame(credential, session.accountCredential)
     assertEquals(
@@ -62,10 +63,10 @@ class SessionServiceTest {
     every { sessionRepository.findById("revoked") } returns Optional.of(Fixtures.session(revokedAt = Instant.now()))
     every { sessionRepository.findById("expired") } returns Optional.of(Fixtures.session(expiresAt = Instant.now().minusSeconds(1)))
 
-    assertSame(active, service.requireActiveSession("active"))
-    assertEquals("A sessão não foi encontrada.", assertThrows<UnauthorizedException> { service.requireActiveSession("missing") }.message)
-    assertEquals("A sessão foi revogada.", assertThrows<UnauthorizedException> { service.requireActiveSession("revoked") }.message)
-    assertEquals("A sessão expirou.", assertThrows<UnauthorizedException> { service.requireActiveSession("expired") }.message)
+    assertSame(active, service.getActiveSession("active"))
+    assertEquals("A sessão não foi encontrada.", assertThrows<UnauthorizedException> { service.getActiveSession("missing") }.message)
+    assertEquals("A sessão foi revogada.", assertThrows<UnauthorizedException> { service.getActiveSession("revoked") }.message)
+    assertEquals("A sessão expirou.", assertThrows<UnauthorizedException> { service.getActiveSession("expired") }.message)
   }
 
   @Test

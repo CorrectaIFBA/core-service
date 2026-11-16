@@ -76,15 +76,15 @@ class ControllersTest {
     val request = MockHttpServletRequest()
     val info = ClientInfo("agent", "200.1.1.1")
     val body = LoginUserRequest("ana", "pw")
-    every { resolver.resolve(request) } returns info
-    every { service.doUserLogin(body, info) } returns tokens
-    every { service.doRefreshToken("r") } returns tokens
+    every { resolver.resolveClientInfo(request) } returns info
+    every { service.loginWithPassword(body, info) } returns tokens
+    every { service.refreshTokens("r") } returns tokens
     val controller = AuthenticationControllerImpl(service, resolver)
 
     assertSame(tokens, controller.loginUser(request, body).body)
     assertSame(tokens, controller.refreshAccessToken(RefreshTokenRequest("r")).body)
     assertEquals(HttpStatus.NO_CONTENT, controller.logoutUser(Fixtures.principal()).statusCode)
-    verify { service.doLogOut("session-1") }
+    verify { service.logout("session-1") }
   }
 
   @Test

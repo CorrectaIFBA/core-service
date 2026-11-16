@@ -32,10 +32,10 @@ class ClientInfoAndGeoIpTest {
 
   @Test
   fun `resolve combines device and geolocation of public addresses`() {
-    every { geoIpService.lookup("200.1.1.1") } returns
+    every { geoIpService.lookupIpDetails("200.1.1.1") } returns
       ProxyCheckIpDetails(location = Location(countryCode = "BR", regionName = "Bahia", cityName = "Salvador"))
 
-    val info = resolver.resolve(request("200.1.1.1"))
+    val info = resolver.resolveClientInfo(request("200.1.1.1"))
 
     assertEquals("agent", info.userAgent)
     assertEquals("200.1.1.1", info.ipAddress)
@@ -50,17 +50,17 @@ class ClientInfoAndGeoIpTest {
 
   @Test
   fun `resolve skips geolocation when it is unavailable`() {
-    every { geoIpService.lookup("200.1.1.2") } returns null
-    every { geoIpService.lookup("200.1.1.3") } returns ProxyCheckIpDetails()
+    every { geoIpService.lookupIpDetails("200.1.1.2") } returns null
+    every { geoIpService.lookupIpDetails("200.1.1.3") } returns ProxyCheckIpDetails()
 
     listOf("200.1.1.2", "200.1.1.3", "10.0.0.1").forEach {
-      val info = resolver.resolve(request(it))
+      val info = resolver.resolveClientInfo(request(it))
 
       assertNull(info.countryCode)
       assertNull(info.region)
       assertNull(info.city)
     }
-    verify(exactly = 0) { geoIpService.lookup("10.0.0.1") }
+    verify(exactly = 0) { geoIpService.lookupIpDetails("10.0.0.1") }
   }
 
   @Test
@@ -70,7 +70,7 @@ class ClientInfoAndGeoIpTest {
       every { remoteAddr } returns null
     }
 
-    assertThrows<IllegalArgumentException> { resolver.resolve(request) }
+    assertThrows<IllegalArgumentException> { resolver.resolveClientInfo(request) }
   }
 
   @ParameterizedTest
@@ -91,9 +91,9 @@ class ClientInfoAndGeoIpTest {
     val details = ProxyCheckIpDetails(location = Location(cityName = "Salvador"))
     every { client.checkIp("200.1.1.1") } returns ProxyCheckResponse(addresses = mutableMapOf("200.1.1.1" to details))
 
-    assertEquals(details, GeoIpService(client).lookup("200.1.1.1"))
+    assertEquals(details, GeoIpService(client).lookupIpDetails("200.1.1.1"))
     every { client.checkIp("200.1.1.2") } returns ProxyCheckResponse()
-    assertNull(GeoIpService(client).lookup("200.1.1.2"))
+    assertNull(GeoIpService(client).lookupIpDetails("200.1.1.2"))
   }
 
   private fun request(ip: String) = MockHttpServletRequest().apply {

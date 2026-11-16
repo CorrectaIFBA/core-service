@@ -22,6 +22,8 @@ import io.correcta.assessment.models.request.UpdateAssessmentRequest
 import io.correcta.assessment.service.AssessmentQuestionService
 import io.correcta.assessment.service.AssessmentQuestionTestcaseService
 import io.correcta.assessment.service.AssessmentService
+import io.correcta.assessment.service.AssessmentSessionManagementService
+import io.correcta.assessment.service.AssessmentSessionRosterService
 import io.correcta.assessment.service.AssessmentSessionService
 import io.correcta.assessment.support.mock
 import io.correcta.core.pagination.PaginationRequest
@@ -38,6 +40,8 @@ class ControllersTest {
   private val questionService = mock<AssessmentQuestionService>()
   private val testcaseService = mock<AssessmentQuestionTestcaseService>()
   private val sessionService = mock<AssessmentSessionService>()
+  private val sessionManagementService = mock<AssessmentSessionManagementService>()
+  private val sessionRosterService = mock<AssessmentSessionRosterService>()
 
   private val pagination = PaginationRequest()
   private val sessionFilter = SessionFilterRequest()
@@ -123,14 +127,14 @@ class ControllersTest {
   }
 
   @Test
-  fun `session controllers delegate to the session service`() {
-    val controller = AssessmentSessionsControllerImpl(sessionService)
+  fun `session controllers delegate to the session services`() {
+    val controller = AssessmentSessionsControllerImpl(sessionService, sessionManagementService, sessionRosterService)
     val mine = MyAssessmentSessionsControllerImpl(sessionService)
 
     controller.getMySession("a")
-    controller.heartbeat("a")
+    controller.recordHeartbeat("a")
     controller.getSessions("a", sessionFilter, pagination)
-    controller.countSessions("a")
+    controller.countSessionsByState("a")
     controller.getSession("a", "s")
     controller.getSessionEvents("a", "s")
     controller.reopenSession("a", "s", timeChange)
@@ -141,14 +145,14 @@ class ControllersTest {
     assertSame(sessionService, controller.assessmentSessionService)
     assertSame(sessionService, mine.assessmentSessionService)
     verify(sessionService).getMySession("a")
-    verify(sessionService).heartbeat("a")
-    verify(sessionService).getSessions("a", sessionFilter, pagination)
-    verify(sessionService).countSessions("a")
-    verify(sessionService).getSession("a", "s")
-    verify(sessionService).getSessionEvents("a", "s")
-    verify(sessionService).reopenSession("a", "s", timeChange)
-    verify(sessionService).extendSession("a", "s", timeChange)
-    verify(sessionService).closeSession("a", "s")
+    verify(sessionService).recordHeartbeat("a")
+    verify(sessionManagementService).getSessions("a", sessionFilter, pagination)
+    verify(sessionManagementService).countSessionsByState("a")
+    verify(sessionManagementService).getSession("a", "s")
+    verify(sessionManagementService).getSessionEvents("a", "s")
+    verify(sessionManagementService).reopenSession("a", "s", timeChange)
+    verify(sessionManagementService).extendSession("a", "s", timeChange)
+    verify(sessionManagementService).closeSession("a", "s")
     verify(sessionService).getMySessions(sessionFilter, pagination)
   }
 }

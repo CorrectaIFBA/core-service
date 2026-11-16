@@ -34,7 +34,7 @@ class FirstStaffAccountEnsurer(
   override fun run(vararg args: String) {
     log.debug("Checking whether the initial staff account needs to be created")
 
-    if (!accountService.isNecessaryToCreateFirstStaffAccount()) {
+    if (!accountService.hasNoStaffProfile()) {
       log.debug("Initial staff account already exists")
       return
     }

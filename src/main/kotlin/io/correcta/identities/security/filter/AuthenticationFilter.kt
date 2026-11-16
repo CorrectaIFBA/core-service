@@ -6,6 +6,7 @@ import jakarta.servlet.FilterChain
 import jakarta.servlet.http.Cookie
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
+import org.springframework.security.core.Authentication
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.util.PatternMatchUtils
 import org.springframework.web.filter.OncePerRequestFilter
@@ -28,13 +29,6 @@ class AuthenticationFilter(
   val handlerExceptionResolver: HandlerExceptionResolver,
 ) : OncePerRequestFilter() {
 
-  companion object {
-    private const val ACCESS_TOKEN_COOKIE = "correcta-access-token"
-
-    private val SAFE_METHODS = setOf("GET", "HEAD", "OPTIONS")
-    private val PATHS_WITH_ACTIVATION_REQUEST = setOf("/account/create-password")
-  }
-
   /** Access token of a request and whether it came from the cookie. */
   data class RequestAccessToken(
     val token: String?,
@@ -51,15 +45,7 @@ class AuthenticationFilter(
       val token = accessToken.token
 
       if (token != null && request.hasTrustedCookieRequestOrigin(accessToken)) {
-        val authentication = when {
-          PATHS_WITH_ACTIVATION_REQUEST.any { request.requestURI.startsWith(it) } -> {
-            activationRequestAuthenticationProvider.getAuthentication(token)
-          }
-
-          else -> profileAuthenticationProvider.getAuthentication(token)
-        }
-
-        SecurityContextHolder.getContext().authentication = authentication
+        SecurityContextHolder.getContext().authentication = authenticateToken(request, token)
       }
     } catch (exception: Exception) {
       // Filters run before DispatcherServlet, so @RestControllerAdvice must be invoked explicitly.
@@ -69,6 +55,15 @@ class AuthenticationFilter(
     }
 
     filterChain.doFilter(request, response)
+  }
+
+  /** Activation paths take an account activation token; every other path takes a JWT access token. */
+  private fun authenticateToken(request: HttpServletRequest, token: String): Authentication {
+    if (PATHS_WITH_ACTIVATION_REQUEST.any { request.requestURI.startsWith(it) }) {
+      return activationRequestAuthenticationProvider.getAuthentication(token)
+    }
+
+    return profileAuthenticationProvider.getAuthentication(token)
   }
 
   override fun shouldNotFilter(request: HttpServletRequest): Boolean = request.method.equals("OPTIONS", ignoreCase = true)
@@ -92,6 +87,7 @@ class AuthenticationFilter(
     }
 
     val origin = getHeader("Origin")
+
     return !origin.isNullOrBlank() && trustedCookieRequestOrigins.any {
       PatternMatchUtils.simpleMatch(it, origin)
     }
@@ -101,4 +97,11 @@ class AuthenticationFilter(
     ?.firstOrNull { it.name == name }
     ?.value
     ?.takeIf { it.isNotBlank() }
+
+  companion object {
+    private const val ACCESS_TOKEN_COOKIE = "correcta-access-token"
+
+    private val SAFE_METHODS = setOf("GET", "HEAD", "OPTIONS")
+    private val PATHS_WITH_ACTIVATION_REQUEST = setOf("/account/create-password")
+  }
 }

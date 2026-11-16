@@ -8,10 +8,11 @@ import org.springframework.stereotype.Service
 /** IP geolocation through proxycheck.io. */
 @Service
 class GeoIpService(
-  private val proxyCheckClient: ProxyCheckClient,
+  val proxyCheckClient: ProxyCheckClient,
 ) {
+
   /** Returns the details of [ip], or `null` when the response does not contain it. */
-  fun lookup(ip: String): ProxyCheckIpDetails? {
+  fun lookupIpDetails(ip: String): ProxyCheckIpDetails? {
     log.info("Looking up geo IP information for IP: $ip")
 
     val response = proxyCheckClient.checkIp(ip)

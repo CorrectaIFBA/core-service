@@ -53,7 +53,7 @@ class InstitutionalProfileServiceTest {
   @Test
   fun `creating a profile resolves the person and creates the credential`() {
     val person = Fixtures.person()
-    every { personService.resolvePerson(request.person) } returns person
+    every { personService.findOrCreatePerson(request.person) } returns person
     every { repository.existsByPersonIdAndTypeAndStateNot("person-1", InstitutionalProfileType.STUDENT, InstitutionalProfileState.INACTIVE) } returns false
     val detailed = mockk<GetDetailedPersonResponse>()
     every { personService.getDetailedPerson(person) } returns detailed
@@ -63,17 +63,17 @@ class InstitutionalProfileServiceTest {
     assertEquals(person, profile.person)
     assertEquals(InstitutionalProfileState.PENDING, profile.state)
     assertEquals("ana@ifba.edu.br", profile.email)
-    verify { accountService.checkIfCredentialExists(request.credential) }
+    verify { accountService.assertLoginAvailable(request.credential) }
     verify { accountService.createAccountCredential(request.credential, profile) }
     assertSame(detailed, service.createInstitutionalProfileForPerson(request))
   }
 
   @Test
   fun `creating a profile requires an active person without the same profile type`() {
-    every { personService.resolvePerson(request.person) } returns Fixtures.person(active = false)
+    every { personService.findOrCreatePerson(request.person) } returns Fixtures.person(active = false)
     assertThrows<ConflictException> { service.createInstitutionalProfile(request) }
 
-    every { personService.resolvePerson(request.person) } returns Fixtures.person()
+    every { personService.findOrCreatePerson(request.person) } returns Fixtures.person()
     every { repository.existsByPersonIdAndTypeAndStateNot(any(), any(), any()) } returns true
     val exception = assertThrows<ConflictException> { service.createInstitutionalProfile(request) }
 

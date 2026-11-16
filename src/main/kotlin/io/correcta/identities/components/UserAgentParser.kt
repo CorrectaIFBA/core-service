@@ -9,12 +9,11 @@ import org.springframework.stereotype.Component
 @Component
 class UserAgentParser {
 
-  private val analyzer: UserAgentAnalyzer =
-    UserAgentAnalyzer
-      .newBuilder()
-      .hideMatcherLoadStats()
-      .withCache(10_000)
-      .build()
+  private val analyzer: UserAgentAnalyzer = UserAgentAnalyzer
+    .newBuilder()
+    .hideMatcherLoadStats()
+    .withCache(10_000)
+    .build()
 
   /**
    * Parses [userAgent] into a [DeviceInfo].
@@ -36,55 +35,20 @@ class UserAgentParser {
     )
   }
 
-  private fun buildDeviceName(
-    parsed: UserAgent,
-  ): String? {
-    val brand = parsed.valueOrNull("DeviceBrand")
-    val name = parsed.valueOrNull("DeviceName")
+  private fun buildDeviceName(parsed: UserAgent): String? = listOfNotNull(parsed.valueOrNull("DeviceBrand"), parsed.valueOrNull("DeviceName"))
+    .distinct()
+    .joinToString(" ")
+    .ifBlank { null }
 
-    return listOfNotNull(
-      brand,
-      name,
-    )
-      .distinct()
-      .joinToString(" ")
-      .ifBlank { null }
-  }
+  private fun buildOperatingSystem(parsed: UserAgent): String? = joinNameAndVersion(parsed, "OperatingSystemName", "OperatingSystemVersion")
 
-  private fun buildOperatingSystem(
-    parsed: UserAgent,
-  ): String? {
-    val name = parsed.valueOrNull("OperatingSystemName")
-    val version = parsed.valueOrNull("OperatingSystemVersion")
+  private fun buildBrowser(parsed: UserAgent): String? = joinNameAndVersion(parsed, "AgentName", "AgentVersion")
 
-    return listOfNotNull(
-      name,
-      version,
-    )
-      .joinToString(" ")
-      .ifBlank { null }
-  }
+  private fun joinNameAndVersion(parsed: UserAgent, nameField: String, versionField: String): String? = listOfNotNull(parsed.valueOrNull(nameField), parsed.valueOrNull(versionField))
+    .joinToString(" ")
+    .ifBlank { null }
 
-  private fun buildBrowser(
-    parsed: UserAgent,
-  ): String? {
-    val name = parsed.valueOrNull("AgentName")
-    val version = parsed.valueOrNull("AgentVersion")
-
-    return listOfNotNull(
-      name,
-      version,
-    )
-      .joinToString(" ")
-      .ifBlank { null }
-  }
-
-  private fun UserAgent.valueOrNull(
-    field: String,
-  ): String? = getValue(field)
-    ?.takeUnless {
-      it.isBlank() ||
-        it.equals("Unknown", ignoreCase = true) ||
-        it.equals("Hacker", ignoreCase = true)
-    }
+  /** Field value, or null when it is blank or one of the placeholders Yauaa uses for unknown values. */
+  private fun UserAgent.valueOrNull(field: String): String? = getValue(field)
+    ?.takeUnless { it.isBlank() || it.equals("Unknown", ignoreCase = true) || it.equals("Hacker", ignoreCase = true) }
 }

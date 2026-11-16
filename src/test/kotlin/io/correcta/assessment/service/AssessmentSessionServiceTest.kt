@@ -24,7 +24,6 @@ import io.correcta.assessment.support.anyValue
 import io.correcta.assessment.support.mock
 import io.correcta.assessment.support.thenReturnFirstArgument
 import io.correcta.assessment.support.whenever
-import io.correcta.cohort.api.CohortMembershipApi
 import io.correcta.core.exceptions.ConflictException
 import io.correcta.core.exceptions.ForbiddenException
 import io.correcta.core.exceptions.NotFoundException
@@ -56,12 +55,14 @@ class AssessmentSessionServiceTest {
   private val eventRepository = mock<AssessmentSessionEventRepository>()
   private val parametersRepository = mock<AssessmentParametersRepository>()
   private val accessService = mock<AssessmentAccessService>()
-  private val cohortMembershipApi = mock<CohortMembershipApi>()
   private val entityManager = mock<EntityManager>()
   private val clock = mock<Clock>()
   private val outbox = mock<Outbox>()
 
-  private val service = AssessmentSessionService(sessionRepository, eventRepository, parametersRepository, accessService, cohortMembershipApi, entityManager, clock, outbox)
+  private val reader = AssessmentSessionReader(sessionRepository, parametersRepository, accessService)
+  private val lifecycle = AssessmentSessionLifecycle(eventRepository, outbox, clock)
+  private val service = AssessmentSessionService(sessionRepository, parametersRepository, accessService, reader, lifecycle, entityManager, clock)
+  private val management = AssessmentSessionManagementService(sessionRepository, eventRepository, accessService, reader, lifecycle, clock)
 
   private var now: Instant = NOW
   private val assessment = assessment(state = AssessmentState.PUBLISHED)
@@ -106,12 +107,14 @@ class AssessmentSessionServiceTest {
   @Test
   fun `exposes its dependencies`() {
     assertSame(sessionRepository, service.assessmentSessionRepository)
-    assertSame(eventRepository, service.assessmentSessionEventRepository)
     assertSame(parametersRepository, service.assessmentParametersRepository)
     assertSame(accessService, service.assessmentAccessService)
+    assertSame(reader, service.assessmentSessionReader)
+    assertSame(lifecycle, service.assessmentSessionLifecycle)
     assertSame(entityManager, service.entityManager)
     assertSame(clock, service.clock)
-    assertSame(outbox, service.outbox)
+    assertSame(eventRepository, management.assessmentSessionEventRepository)
+    assertSame(outbox, lifecycle.outbox)
   }
 
   @Test
@@ -204,24 +207,24 @@ class AssessmentSessionServiceTest {
 
   @Test
   fun `heartbeats count short gaps only`() {
-    assertThrows<NotFoundException> { service.heartbeat(assessmentId) }
+    assertThrows<NotFoundException> { service.recordHeartbeat(assessmentId) }
 
     val running = session(assessment, lastHeartbeatAt = null)
     ownSession(running)
 
     now = NOW.plusSeconds(30)
-    assertEquals(30, service.heartbeat(assessmentId).openSeconds)
+    assertEquals(30, service.recordHeartbeat(assessmentId).openSeconds)
 
     now = NOW.plusSeconds(300)
-    assertEquals(30, service.heartbeat(assessmentId).openSeconds)
+    assertEquals(30, service.recordHeartbeat(assessmentId).openSeconds)
 
     now = NOW.plusSeconds(200)
-    assertEquals(30, service.heartbeat(assessmentId).openSeconds)
+    assertEquals(30, service.recordHeartbeat(assessmentId).openSeconds)
     assertEquals(NOW.plusSeconds(200), running.lastHeartbeatAt)
 
     running.state = SUBMITTED
     now = NOW.plusSeconds(210)
-    assertEquals(SUBMITTED, service.heartbeat(assessmentId).state)
+    assertEquals(SUBMITTED, service.recordHeartbeat(assessmentId).state)
     assertEquals(NOW.plusSeconds(200), running.lastHeartbeatAt)
   }
 
@@ -259,7 +262,7 @@ class AssessmentSessionServiceTest {
 
     signIn("faculty-a", "FACULTY")
     whenever(sessionRepository.findByAssessmentId(anyValue(), anyValue<Pageable>())).thenReturn(PageImpl(listOf(session(assessment))))
-    assertEquals(1, service.getSessions(assessmentId, SessionFilterRequest(SUBMITTED), PaginationRequest()).content.size)
+    assertEquals(1, management.getSessions(assessmentId, SessionFilterRequest(SUBMITTED), PaginationRequest()).content.size)
   }
 
   @Test
@@ -274,10 +277,10 @@ class AssessmentSessionServiceTest {
 
   @Test
   fun `only faculty follow the sessions of an assessment`() {
-    assertThrows<ForbiddenException> { service.getSessions(assessmentId, SessionFilterRequest(), PaginationRequest()) }
-    assertThrows<ForbiddenException> { service.countSessions(assessmentId) }
-    assertThrows<ForbiddenException> { service.getSession(assessmentId, "session-1") }
-    assertThrows<ForbiddenException> { service.getSessionEvents(assessmentId, "session-1") }
+    assertThrows<ForbiddenException> { management.getSessions(assessmentId, SessionFilterRequest(), PaginationRequest()) }
+    assertThrows<ForbiddenException> { management.countSessionsByState(assessmentId) }
+    assertThrows<ForbiddenException> { management.getSession(assessmentId, "session-1") }
+    assertThrows<ForbiddenException> { management.getSessionEvents(assessmentId, "session-1") }
   }
 
   @Test
@@ -287,9 +290,9 @@ class AssessmentSessionServiceTest {
     whenever(sessionRepository.findByAssessmentId(anyValue(), anyValue<Pageable>())).thenReturn(PageImpl(listOf(session(assessment))))
     whenever(sessionRepository.findByAssessmentIdAndState(anyValue(), anyValue(), anyValue<Pageable>())).thenReturn(PageImpl(emptyList()))
 
-    val all = service.getSessions(assessmentId, SessionFilterRequest(), PaginationRequest())
+    val all = management.getSessions(assessmentId, SessionFilterRequest(), PaginationRequest())
     assertFalse(all.content.single().rules.canViewDefinitiveTestcaseScoringAfterSubmission)
-    assertTrue(service.getSessions(assessmentId, SessionFilterRequest(IN_PROGRESS), PaginationRequest()).content.isEmpty())
+    assertTrue(management.getSessions(assessmentId, SessionFilterRequest(IN_PROGRESS), PaginationRequest()).content.isEmpty())
   }
 
   @Test
@@ -306,7 +309,7 @@ class AssessmentSessionServiceTest {
     whenever(sessionRepository.findByAssessmentIdAndState(assessmentId, IN_PROGRESS))
       .thenReturn(listOf(session(assessment, expiresAt = NOW.minusSeconds(1)), session(assessment, id = "session-2")))
 
-    assertEquals(mapOf(IN_PROGRESS to 1L, SUBMITTED to 0L, EXPIRED to 1L), service.countSessions(assessmentId))
+    assertEquals(mapOf(IN_PROGRESS to 1L, SUBMITTED to 0L, EXPIRED to 1L), management.countSessionsByState(assessmentId))
   }
 
   @Test
@@ -316,9 +319,9 @@ class AssessmentSessionServiceTest {
     whenever(eventRepository.findBySessionIdOrderByOccurredAtAsc("session-1"))
       .thenReturn(listOf(AssessmentSessionEvent(id = "event-1", session = session, type = AssessmentSessionEventType.STARTED, occurredAt = NOW, receivedAt = NOW)))
 
-    assertEquals("session-1", service.getSession(assessmentId, "session-1").id)
-    assertEquals(listOf("event-1"), service.getSessionEvents(assessmentId, "session-1").map { it.id })
-    assertThrows<NotFoundException> { service.getSession(assessmentId, "missing") }
+    assertEquals("session-1", management.getSession(assessmentId, "session-1").id)
+    assertEquals(listOf("event-1"), management.getSessionEvents(assessmentId, "session-1").map { it.id })
+    assertThrows<NotFoundException> { management.getSession(assessmentId, "missing") }
   }
 
   @Test
@@ -326,11 +329,11 @@ class AssessmentSessionServiceTest {
     val session = session(assessment)
     facultySession(session)
 
-    assertThrows<NotFoundException> { service.reopenSession(assessmentId, "missing", SessionTimeChangeRequest(10)) }
-    assertThrows<ConflictException> { service.reopenSession(assessmentId, "session-1", SessionTimeChangeRequest(10)) }
+    assertThrows<NotFoundException> { management.reopenSession(assessmentId, "missing", SessionTimeChangeRequest(10)) }
+    assertThrows<ConflictException> { management.reopenSession(assessmentId, "session-1", SessionTimeChangeRequest(10)) }
 
     assessment.state = AssessmentState.ARCHIVED
-    assertThrows<ConflictException> { service.reopenSession(assessmentId, "session-1", SessionTimeChangeRequest(10)) }
+    assertThrows<ConflictException> { management.reopenSession(assessmentId, "session-1", SessionTimeChangeRequest(10)) }
   }
 
   @Test
@@ -339,7 +342,7 @@ class AssessmentSessionServiceTest {
     facultySession(session)
     now = NOW.plusSeconds(600)
 
-    val reopened = service.reopenSession(assessmentId, "session-1", SessionTimeChangeRequest(15, "  Queda de energia "))
+    val reopened = management.reopenSession(assessmentId, "session-1", SessionTimeChangeRequest(15, "  Queda de energia "))
 
     assertEquals(IN_PROGRESS, reopened.state)
     assertNull(reopened.finishedAt)
@@ -354,16 +357,16 @@ class AssessmentSessionServiceTest {
     val session = session(assessment, expiresAt = NOW.plusSeconds(60))
     facultySession(session)
 
-    val extended = service.extendSession(assessmentId, "session-1", SessionTimeChangeRequest(10, "   "))
+    val extended = management.extendSession(assessmentId, "session-1", SessionTimeChangeRequest(10, "   "))
 
     assertEquals(NOW.plusSeconds(660).toString(), extended.expiresAt)
     assertEquals("+10 min", events.single().detail)
 
     session.expiresAt = null
-    assertThrows<ConflictException> { service.extendSession(assessmentId, "session-1", SessionTimeChangeRequest(10)) }
+    assertThrows<ConflictException> { management.extendSession(assessmentId, "session-1", SessionTimeChangeRequest(10)) }
 
     session.state = SUBMITTED
-    assertThrows<ConflictException> { service.extendSession(assessmentId, "session-1", SessionTimeChangeRequest(10)) }
+    assertThrows<ConflictException> { management.extendSession(assessmentId, "session-1", SessionTimeChangeRequest(10)) }
   }
 
   @Test
@@ -371,12 +374,12 @@ class AssessmentSessionServiceTest {
     val session = session(assessment)
     facultySession(session)
 
-    assertEquals(SUBMITTED, service.closeSession(assessmentId, "session-1").state)
+    assertEquals(SUBMITTED, management.closeSession(assessmentId, "session-1").state)
     assertEquals("CLOSED_BY_FACULTY", ended.single().reason)
     assertEquals("SUBMITTED", ended.single().state)
     assertEquals("faculty-a", events.single().actorProfileId)
 
-    assertThrows<ConflictException> { service.closeSession(assessmentId, "session-1") }
+    assertThrows<ConflictException> { management.closeSession(assessmentId, "session-1") }
   }
 
   @Test
@@ -388,7 +391,7 @@ class AssessmentSessionServiceTest {
     whenever(sessionRepository.lockById("session-1")).thenReturn(running)
     whenever(sessionRepository.lockById("session-2")).thenReturn(submitted)
 
-    service.finishSessionsOnArchive(assessment)
+    service.expireRunningSessionsOfArchivedAssessment(assessment)
 
     assertEquals(EXPIRED, running.state)
     assertEquals(SUBMITTED, submitted.state)
@@ -400,8 +403,8 @@ class AssessmentSessionServiceTest {
     val session = session(assessment, expiresAt = NOW.minusSeconds(1))
     whenever(sessionRepository.lockById("session-1")).thenReturn(session)
 
-    service.refreshSession("missing")
-    service.refreshSession("session-1")
+    service.expireSessionIfTimeRanOut("missing")
+    service.expireSessionIfTimeRanOut("session-1")
 
     assertEquals(EXPIRED, session.state)
   }

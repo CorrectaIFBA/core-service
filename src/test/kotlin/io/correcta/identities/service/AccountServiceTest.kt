@@ -4,6 +4,7 @@ import io.correcta.core.exceptions.BadRequestException
 import io.correcta.core.exceptions.ConflictException
 import io.correcta.core.exceptions.InternalServerErrorException
 import io.correcta.core.exceptions.UnauthorizedException
+import io.correcta.core.security.ScopeEvaluatorComponent
 import io.correcta.identities.entities.AccountActivation
 import io.correcta.identities.entities.AccountCredential
 import io.correcta.identities.entities.InstitutionalProfileState
@@ -53,6 +54,7 @@ class AccountServiceTest {
     passwordEncoder,
     sessionService,
     mailProducer,
+    ScopeEvaluatorComponent(),
   )
 
   @BeforeEach
@@ -86,8 +88,8 @@ class AccountServiceTest {
     every { credentialRepository.findByLogin("free") } returns null
     every { credentialRepository.findByLogin("ana") } returns Fixtures.profile().accountCredential
 
-    service.checkIfCredentialExists(CreateCredentialRequest("free"))
-    val exception = assertThrows<ConflictException> { service.checkIfCredentialExists(CreateCredentialRequest("ana")) }
+    service.assertLoginAvailable(CreateCredentialRequest("free"))
+    val exception = assertThrows<ConflictException> { service.assertLoginAvailable(CreateCredentialRequest("ana")) }
 
     assertEquals("O login 'ana' já está em uso. Por favor, escolha outro login.", exception.message)
   }
@@ -204,10 +206,10 @@ class AccountServiceTest {
   @Test
   fun `first staff account is needed only without staff profiles`() {
     every { profileRepository.countByType(InstitutionalProfileType.STAFF) } returns 0
-    assertTrue(service.isNecessaryToCreateFirstStaffAccount())
+    assertTrue(service.hasNoStaffProfile())
 
     every { profileRepository.countByType(InstitutionalProfileType.STAFF) } returns 1
-    assertFalse(service.isNecessaryToCreateFirstStaffAccount())
+    assertFalse(service.hasNoStaffProfile())
   }
 
   @Test

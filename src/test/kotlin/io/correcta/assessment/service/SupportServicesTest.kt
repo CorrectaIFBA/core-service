@@ -21,11 +21,11 @@ class SupportServicesTest {
     val assessment = assessment()
     whenever(repository.findByState(AssessmentSessionState.IN_PROGRESS))
       .thenReturn(listOf(session(assessment, id = "session-1"), session(assessment, id = "session-2")))
-    doThrow(IllegalStateException("boom")).`when`(sessionService).refreshSession("session-1")
+    doThrow(IllegalStateException("boom")).`when`(sessionService).expireSessionIfTimeRanOut("session-1")
 
-    sweeper.sweep()
+    sweeper.expireTimedOutSessions()
 
-    verify(sessionService).refreshSession("session-2")
+    verify(sessionService).expireSessionIfTimeRanOut("session-2")
     assertSame(repository, sweeper.assessmentSessionRepository)
     assertSame(sessionService, sweeper.assessmentSessionService)
   }
