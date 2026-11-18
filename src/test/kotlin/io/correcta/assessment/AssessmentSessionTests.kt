@@ -243,7 +243,7 @@ class AssessmentSessionTests(
   }
 
   @Test
-  fun `started sessions keep the grade from changing`() {
+  fun `after students start, questions stay and a new maximum grade rescales the grades`() {
     val assessmentId = idOf(createAssessment())
     val questionId = idOf(createQuestion(assessmentId))
     createQuestion(assessmentId, title = "Produto")
@@ -254,8 +254,32 @@ class AssessmentSessionTests(
     mockMvc.delete("/api/v1/assessments/$assessmentId/questions/$questionId") { header(IdentityHeaders.PROFILE_ID, "faculty-a") }
       .andExpect { status { isConflict() } }
 
-    editQuestion(assessmentId, questionId, maximumGrade = "5").andExpect { status { isConflict() } }
-    editQuestion(assessmentId, questionId, maximumGrade = "2.5").andExpect { status { isOk() } }
+    mockMvc.post("/api/v1/assessments/$assessmentId/questions/$questionId/results/students/student-a/grade") {
+      header(IdentityHeaders.PROFILE_ID, "faculty-a")
+      header(IdentityHeaders.PROFILE_TYPE, "FACULTY")
+      contentType = MediaType.APPLICATION_JSON
+      content = """{"score": 2, "comment": "Bom."}"""
+    }.andExpect { status { isOk() } }
+
+    editQuestion(assessmentId, questionId, maximumGrade = "5").andExpect { status { isOk() } }
+
+    mockMvc.get("/api/v1/assessments/$assessmentId/students/student-a/results") {
+      header(IdentityHeaders.PROFILE_ID, "student-a")
+      header(IdentityHeaders.PROFILE_TYPE, "STUDENT")
+    }
+      .andExpect {
+        status { isOk() }
+        jsonPath("$[0].score") { value(4.0) }
+        jsonPath("$[0].comment") { value("Bom.") }
+      }
+    // The activity grade is the mean of its questions; the ungraded one counts as 0.
+    getAssessment(assessmentId).andExpect { jsonPath("$.score") { value(2.0) } }
+
+    mockMvc.get("/api/v1/assessments/$assessmentId/students/student-a/results/logs") {
+      header(IdentityHeaders.PROFILE_ID, "faculty-a")
+      header(IdentityHeaders.PROFILE_TYPE, "FACULTY")
+    }
+      .andExpect { jsonPath("$.length()") { value(2) } }
   }
 
   @Test

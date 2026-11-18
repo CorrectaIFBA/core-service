@@ -21,7 +21,7 @@ data class GetAssessmentResponse(
   val questionCount: Long,
   @field:Schema(description = "Sum of the maximum grades of the questions.")
   val totalGrade: BigDecimal,
-  @field:Schema(description = "Final score of the authenticated student, once graded. Always null for faculty.")
+  @field:Schema(description = "Final score of the authenticated student: the mean of the grades of the questions, rounded to 2 decimals, those without a grade counting as zero. Null before the first grade, when the assessment hides the grades, and always for faculty.")
   val score: BigDecimal?,
   @field:Schema(description = "Session of the authenticated student, null when they have not started it. Always null for faculty.")
   val mySession: GetAssessmentSessionSummaryResponse?,

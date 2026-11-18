@@ -10,6 +10,8 @@ data class GetAssessmentParametersResponse(
   val maximumTimeAllowed: Int?,
   val showCompilationErrors: Boolean,
   val canViewDefinitiveTestcaseScoringAfterSubmission: Boolean,
+  val showTestcaseScoringOnlyAfterGrading: Boolean,
+  val showAssignedGrades: Boolean,
   val createdAt: String,
   val updatedAt: String,
 ) {
@@ -24,6 +26,8 @@ data class GetAssessmentParametersResponse(
       maximumTimeAllowed = parameters.maximumTimeAllowed,
       showCompilationErrors = parameters.showCompilationErrors,
       canViewDefinitiveTestcaseScoringAfterSubmission = parameters.canViewDefinitiveTestcaseScoringAfterSubmission,
+      showTestcaseScoringOnlyAfterGrading = parameters.showTestcaseScoringOnlyAfterGrading,
+      showAssignedGrades = parameters.showAssignedGrades,
       createdAt = parameters.createdAt!!.toString(),
       updatedAt = parameters.updatedAt!!.toString(),
     )

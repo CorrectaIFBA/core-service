@@ -4,8 +4,8 @@ import io.correcta.assessment.entities.Assessment
 import io.correcta.assessment.entities.AssessmentParameterChangeLog
 import io.correcta.assessment.entities.AssessmentParameters
 import io.correcta.assessment.entities.AssessmentQuestion
+import io.correcta.assessment.entities.AssessmentQuestionResult
 import io.correcta.assessment.entities.AssessmentQuestionTestcaseType
-import io.correcta.assessment.entities.AssessmentResult
 import io.correcta.assessment.entities.AssessmentSessionEvent
 import io.correcta.assessment.entities.AssessmentSessionEventType
 import io.correcta.assessment.entities.AssessmentState
@@ -21,6 +21,7 @@ import io.correcta.assessment.models.request.UpdateAssessmentQuestionRequest
 import io.correcta.assessment.models.request.UpdateAssessmentQuestionTestcaseRequest
 import io.correcta.assessment.support.Fixtures.NOW
 import io.correcta.assessment.support.Fixtures.assessment
+import io.correcta.assessment.support.Fixtures.question
 import io.correcta.assessment.support.Fixtures.session
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -50,14 +51,15 @@ class AccessorsTest {
 
   @Test
   fun `entity setters keep the value`() {
-    val result = AssessmentResult(assessment = assessment, studentProfileId = "s")
+    val question = question(assessment)
+    val result = AssessmentQuestionResult(question = question, studentProfileId = "s")
     result.id = "r"
-    result.assessment = assessment
+    result.question = question
     result.studentProfileId = "t"
     result.createdAt = NOW
     result.updatedAt = NOW
     assertEquals(listOf<Any?>("r", "t", NOW, NOW), listOf(result.id, result.studentProfileId, result.createdAt, result.updatedAt))
-    assertSame(assessment, result.assessment)
+    assertSame(question, result.question)
 
     val log = AssessmentParameterChangeLog(assessment = assessment, changerProfileId = "f", parameterName = "p", oldValue = "o", newValue = "n")
     log.id = "l"

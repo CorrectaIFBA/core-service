@@ -1,11 +1,10 @@
 package io.correcta.assessment.models
 
+import io.correcta.assessment.entities.AssessmentQuestionResult
 import io.correcta.assessment.entities.AssessmentQuestionTestcaseType
-import io.correcta.assessment.entities.AssessmentResult
 import io.correcta.assessment.entities.AssessmentSessionEvent
 import io.correcta.assessment.entities.AssessmentSessionEventType
 import io.correcta.assessment.entities.AssessmentSessionState
-import io.correcta.assessment.entities.AssessmentState
 import io.correcta.assessment.entities.ProgrammingLanguage
 import io.correcta.assessment.models.request.AssessmentFilterRequest
 import io.correcta.assessment.models.request.AssessmentParametersRequest
@@ -35,7 +34,6 @@ import io.correcta.assessment.support.Fixtures.question
 import io.correcta.assessment.support.Fixtures.session
 import io.correcta.assessment.support.Fixtures.testcase
 import io.correcta.core.pagination.PagedResponse
-import io.correcta.core.pagination.PaginationRequest
 import io.correcta.core.web.error.ErrorResponse
 import io.correcta.core.web.error.ValidationErrorResponse
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -105,14 +103,14 @@ class ModelsTest {
 
   @Test
   fun `results keep the grade`() {
-    val result = AssessmentResult(id = "r", assessment = assessment, studentProfileId = "s", createdAt = NOW, updatedAt = NOW)
-    assertEquals(listOf<Any?>(null, null, null, null), listOf(result.finalScore, result.generalComment, result.gradedByProfileId, result.gradedAt))
+    val result = AssessmentQuestionResult(id = "r", question = question(assessment), studentProfileId = "s", createdAt = NOW, updatedAt = NOW)
+    assertEquals(listOf<Any?>(null, null, null, null), listOf(result.score, result.comment, result.gradedByProfileId, result.gradedAt))
 
-    result.finalScore = BigDecimal.TEN
-    result.generalComment = "Bom"
+    result.score = BigDecimal.TEN
+    result.comment = "Bom"
     result.gradedByProfileId = "faculty-a"
     result.gradedAt = NOW
-    assertEquals(listOf<Any?>(BigDecimal.TEN, "Bom", "faculty-a", NOW), listOf(result.finalScore, result.generalComment, result.gradedByProfileId, result.gradedAt))
+    assertEquals(listOf<Any?>(BigDecimal.TEN, "Bom", "faculty-a", NOW), listOf(result.score, result.comment, result.gradedByProfileId, result.gradedAt))
   }
 
   @Test

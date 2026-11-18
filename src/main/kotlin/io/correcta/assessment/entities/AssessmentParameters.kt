@@ -39,6 +39,14 @@ class AssessmentParameters(
   @Column(nullable = false)
   var canViewDefinitiveTestcaseScoringAfterSubmission: Boolean = true,
 
+  /** Holds the test case score back from the student until every question of the attempt has a grade. */
+  @Column(nullable = false)
+  var showTestcaseScoringOnlyAfterGrading: Boolean = false,
+
+  /** Whether the student sees the grades and comments faculty gave them. */
+  @Column(nullable = false)
+  var showAssignedGrades: Boolean = true,
+
   @CreatedDate
   @Column(nullable = false, updatable = false)
   var createdAt: Instant? = null,

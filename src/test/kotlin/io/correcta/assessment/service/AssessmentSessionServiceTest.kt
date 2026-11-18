@@ -12,6 +12,8 @@ import io.correcta.assessment.entities.AssessmentState
 import io.correcta.assessment.models.request.SessionFilterRequest
 import io.correcta.assessment.models.request.SessionTimeChangeRequest
 import io.correcta.assessment.repositories.AssessmentParametersRepository
+import io.correcta.assessment.repositories.AssessmentQuestionRepository
+import io.correcta.assessment.repositories.AssessmentQuestionResultRepository
 import io.correcta.assessment.repositories.AssessmentSessionEventRepository
 import io.correcta.assessment.repositories.AssessmentSessionRepository
 import io.correcta.assessment.support.Fixtures.NOW
@@ -54,12 +56,14 @@ class AssessmentSessionServiceTest {
   private val sessionRepository = mock<AssessmentSessionRepository>()
   private val eventRepository = mock<AssessmentSessionEventRepository>()
   private val parametersRepository = mock<AssessmentParametersRepository>()
+  private val questionRepository = mock<AssessmentQuestionRepository>()
+  private val resultRepository = mock<AssessmentQuestionResultRepository>()
   private val accessService = mock<AssessmentAccessService>()
   private val entityManager = mock<EntityManager>()
   private val clock = mock<Clock>()
   private val outbox = mock<Outbox>()
 
-  private val reader = AssessmentSessionReader(sessionRepository, parametersRepository, accessService)
+  private val reader = AssessmentSessionReader(sessionRepository, parametersRepository, accessService, questionRepository, resultRepository)
   private val lifecycle = AssessmentSessionLifecycle(eventRepository, outbox, clock)
   private val service = AssessmentSessionService(sessionRepository, parametersRepository, accessService, reader, lifecycle, entityManager, clock)
   private val management = AssessmentSessionManagementService(sessionRepository, eventRepository, accessService, reader, lifecycle, clock)
@@ -293,6 +297,33 @@ class AssessmentSessionServiceTest {
     val all = management.getSessions(assessmentId, SessionFilterRequest(), PaginationRequest())
     assertFalse(all.content.single().rules.canViewDefinitiveTestcaseScoringAfterSubmission)
     assertTrue(management.getSessions(assessmentId, SessionFilterRequest(IN_PROGRESS), PaginationRequest()).content.isEmpty())
+  }
+
+  @Test
+  fun `an assessment that waits for the grades shows the scoring only to fully graded students`() {
+    signIn("faculty-a", "FACULTY")
+    val waiting = parameters(assessment).apply { showTestcaseScoringOnlyAfterGrading = true }
+    val graded = object : AssessmentQuestionResultRepository.GradedQuestionCount {
+      override val studentProfileId = "student-a"
+      override val gradedCount = 2L
+    }
+    whenever(parametersRepository.findByAssessmentId(assessmentId)).thenReturn(waiting)
+    whenever(questionRepository.countByAssessmentId(assessmentId)).thenReturn(2)
+    whenever(resultRepository.countGradedQuestionsPerStudent(assessmentId)).thenReturn(listOf(graded))
+    whenever(sessionRepository.findByAssessmentId(anyValue(), anyValue<Pageable>()))
+      .thenReturn(PageImpl(listOf(session(assessment), session(assessment, id = "session-2", studentProfileId = "student-b"))))
+
+    val rules = management.getSessions(assessmentId, SessionFilterRequest(), PaginationRequest()).content
+      .associate { it.studentProfileId to it.rules.canViewDefinitiveTestcaseScoringAfterSubmission }
+
+    assertEquals(mapOf("student-a" to true, "student-b" to false), rules)
+
+    waiting.showAssignedGrades = false
+
+    assertTrue(
+      management.getSessions(assessmentId, SessionFilterRequest(), PaginationRequest()).content
+        .none { it.rules.canViewDefinitiveTestcaseScoringAfterSubmission },
+    )
   }
 
   @Test

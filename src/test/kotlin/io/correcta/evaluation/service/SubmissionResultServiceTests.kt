@@ -140,4 +140,20 @@ class SubmissionResultServiceTests {
     assertEquals(50.0, service.getResultSummary("f1", "a1", "s1").percentage)
     assertEquals(100.0, service.getSubmissionResults("f1", "a1", "s1").single().percentage)
   }
+
+  @Test
+  fun `an assessment that waits for the grades shows the score once every question has one`() {
+    `when`(assessmentApi.findAssessment("a1")).thenReturn(AssessmentView("a1", "c1", "owner", "PUBLISHED", scoringWaitsForGrades = true))
+    `when`(repository.findByAssessmentIdAndStudentProfileId("a1", "s1")).thenReturn(listOf(evaluation("q1", true)))
+    `when`(assessmentApi.isFullyGraded("a1", "s1")).thenReturn(false)
+
+    assertEquals(ResultSummaryStatus.HIDDEN, service.getResultSummary("s1", "a1", "s1").status)
+    assertNull(service.getSubmissionResults("s1", "a1", "s1").single().percentage)
+    assertEquals(50.0, service.getResultSummary("f1", "a1", "s1").percentage)
+
+    `when`(assessmentApi.isFullyGraded("a1", "s1")).thenReturn(true)
+
+    assertEquals(50.0, service.getResultSummary("s1", "a1", "s1").percentage)
+    assertEquals(100.0, service.getSubmissionResults("s1", "a1", "s1").single().percentage)
+  }
 }

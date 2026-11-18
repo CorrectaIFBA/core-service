@@ -30,6 +30,7 @@ data class GetAssessmentSessionResponse(
 
   /** Assessment parameters that change what the student sees. */
   data class Rules(
+    /** Whether this student sees the definitive scoring now: off when the assessment hides it, or waits for grades not all given. */
     val canViewDefinitiveTestcaseScoringAfterSubmission: Boolean,
   )
 

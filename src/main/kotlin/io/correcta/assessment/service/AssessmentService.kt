@@ -14,8 +14,8 @@ import io.correcta.assessment.models.response.GetAssessmentResponse
 import io.correcta.assessment.repositories.AssessmentParameterChangeLogRepository
 import io.correcta.assessment.repositories.AssessmentParametersRepository
 import io.correcta.assessment.repositories.AssessmentQuestionRepository
+import io.correcta.assessment.repositories.AssessmentQuestionResultRepository
 import io.correcta.assessment.repositories.AssessmentRepository
-import io.correcta.assessment.repositories.AssessmentResultRepository
 import io.correcta.assessment.repositories.specifications.AssessmentSpecifications
 import io.correcta.cohort.api.CohortMembershipView
 import io.correcta.core.exceptions.BadRequestException
@@ -31,6 +31,7 @@ import org.springframework.data.jpa.domain.Specification
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
+import java.math.RoundingMode
 
 /** Business rules of assessments: listing, creation, edition, state changes and parameters. */
 @Service
@@ -39,7 +40,7 @@ class AssessmentService(
   val assessmentParametersRepository: AssessmentParametersRepository,
   val assessmentParameterChangeLogRepository: AssessmentParameterChangeLogRepository,
   val assessmentQuestionRepository: AssessmentQuestionRepository,
-  val assessmentResultRepository: AssessmentResultRepository,
+  val assessmentQuestionResultRepository: AssessmentQuestionResultRepository,
   val assessmentAccessService: AssessmentAccessService,
   val assessmentSessionService: AssessmentSessionService,
 ) {
@@ -62,7 +63,7 @@ class AssessmentService(
       .findAllByAssessmentIdIn(assessmentIds)
       .associateBy { it.assessment.id!! }
     val questionSummariesByAssessmentId = findQuestionSummaries(assessmentIds)
-    val scoresByAssessmentId = findCallerScores(assessmentIds)
+    val scoresByAssessmentId = findCallerScores(questionSummariesByAssessmentId, parametersByAssessmentId)
     val sessionsByAssessmentId = assessmentSessionService.summarizeMySessions(assessmentIds)
 
     return assessmentsPage.toPagedResponse { assessment ->
@@ -104,7 +105,9 @@ class AssessmentService(
       cohortId = assessment.cohortId,
       ownerProfileId = assessment.ownerProfileId,
       state = assessment.state.name,
-      studentsSeeScore = parameters?.canViewDefinitiveTestcaseScoringAfterSubmission ?: true,
+      studentsSeeScore = (parameters?.canViewDefinitiveTestcaseScoringAfterSubmission ?: true) &&
+        !(parameters?.showTestcaseScoringOnlyAfterGrading == true && !parameters.showAssignedGrades),
+      scoringWaitsForGrades = parameters?.showTestcaseScoringOnlyAfterGrading ?: false,
     )
   }
 
@@ -227,12 +230,13 @@ class AssessmentService(
 
   private fun buildAssessmentResponse(assessment: Assessment, parameters: AssessmentParameters?): GetAssessmentResponse {
     val assessmentIds = listOf(assessment.id!!)
+    val questionSummariesByAssessmentId = findQuestionSummaries(assessmentIds)
 
     return GetAssessmentResponse.fromAssessment(
       assessment,
       parameters,
-      findQuestionSummaries(assessmentIds)[assessment.id],
-      findCallerScores(assessmentIds)[assessment.id],
+      questionSummariesByAssessmentId[assessment.id],
+      findCallerScores(questionSummariesByAssessmentId, listOfNotNull(parameters).associateBy { assessment.id!! })[assessment.id],
       assessmentSessionService.summarizeMySessions(assessmentIds)[assessment.id],
     )
   }
@@ -243,15 +247,33 @@ class AssessmentService(
     return assessmentQuestionRepository.summarizeByAssessmentIds(assessmentIds).associateBy { it.assessmentId }
   }
 
-  /** Final score of the caller in each of [assessmentIds] that has a result. */
-  private fun findCallerScores(assessmentIds: List<String>): Map<String, BigDecimal?> {
-    if (assessmentIds.isEmpty()) return emptyMap()
+  /**
+   * Final score of the caller in each assessment of [questionSummariesByAssessmentId]: the mean of the grades of its
+   * questions, rounded to 2 decimals, a question without a grade counting as zero. Assessments where the caller has no grade, or whose
+   * parameters in [parametersByAssessmentId] hide the grades, are absent.
+   */
+  private fun findCallerScores(
+    questionSummariesByAssessmentId: Map<String, AssessmentQuestionRepository.QuestionSummary>,
+    parametersByAssessmentId: Map<String, AssessmentParameters>,
+  ): Map<String, BigDecimal> {
+    val visibleAssessmentIds = questionSummariesByAssessmentId.keys
+      .filter { parametersByAssessmentId[it]?.showAssignedGrades ?: true }
+
+    if (visibleAssessmentIds.isEmpty()) return emptyMap()
 
     val profileId = assessmentAccessService.getAuthenticatedProfile().profileId
 
-    return assessmentResultRepository
-      .findByAssessmentIdInAndStudentProfileId(assessmentIds, profileId)
-      .associate { it.assessment.id!! to it.finalScore }
+    return assessmentQuestionResultRepository
+      .findAllByQuestion_Assessment_IdInAndStudentProfileId(visibleAssessmentIds, profileId)
+      .filter { it.score != null }
+      .groupBy { it.question.assessment.id!! }
+      .mapNotNull { (assessmentId, results) ->
+        val questionCount = questionSummariesByAssessmentId[assessmentId]?.questionCount ?: return@mapNotNull null
+        val totalScore = results.sumOf { it.score!! }
+
+        assessmentId to totalScore.divide(BigDecimal(questionCount), 2, RoundingMode.HALF_UP)
+      }
+      .toMap()
   }
 
   /** The requested slug, checked to be free, or a unique slug generated from the title. */
@@ -304,6 +326,8 @@ class AssessmentService(
     "maximumTimeAllowed" to maximumTimeAllowed,
     "showCompilationErrors" to showCompilationErrors,
     "canViewDefinitiveTestcaseScoringAfterSubmission" to canViewDefinitiveTestcaseScoringAfterSubmission,
+    "showTestcaseScoringOnlyAfterGrading" to showTestcaseScoringOnlyAfterGrading,
+    "showAssignedGrades" to showAssignedGrades,
   )
 
   companion object {

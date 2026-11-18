@@ -7,6 +7,7 @@ import io.correcta.assessment.api.AssessmentView
 import io.correcta.assessment.api.SessionSubmissionStatusView
 import io.correcta.assessment.entities.AssessmentQuestionTestcaseType
 import io.correcta.assessment.entities.ProgrammingLanguage
+import io.correcta.assessment.service.AssessmentQuestionResultService
 import io.correcta.assessment.service.AssessmentQuestionService
 import io.correcta.assessment.service.AssessmentService
 import io.correcta.assessment.service.AssessmentSessionService
@@ -19,6 +20,7 @@ class AssessmentApiImpl(
   private val assessmentService: AssessmentService,
   private val assessmentSessionService: AssessmentSessionService,
   private val assessmentQuestionService: AssessmentQuestionService,
+  private val assessmentQuestionResultService: AssessmentQuestionResultService,
 ) : AssessmentApi {
 
   override fun findAssessment(assessmentId: String): AssessmentView? = assessmentService.findAssessmentView(assessmentId)
@@ -38,4 +40,6 @@ class AssessmentApiImpl(
   }
 
   override fun findQuestions(assessmentId: String): List<AssessmentQuestionSummaryView> = assessmentQuestionService.getQuestionSummaryViews(assessmentId)
+
+  override fun isFullyGraded(assessmentId: String, studentProfileId: String): Boolean = assessmentQuestionResultService.isFullyGraded(assessmentId, studentProfileId)
 }

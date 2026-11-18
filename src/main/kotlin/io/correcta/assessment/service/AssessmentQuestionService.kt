@@ -13,7 +13,10 @@ import io.correcta.assessment.models.request.CodeDraftRequest
 import io.correcta.assessment.models.request.CreateAssessmentQuestionRequest
 import io.correcta.assessment.models.request.UpdateAssessmentQuestionRequest
 import io.correcta.assessment.models.response.GetAssessmentQuestionResponse
+import io.correcta.assessment.models.response.GetAssessmentQuestionResultLogResponse
 import io.correcta.assessment.repositories.AssessmentQuestionRepository
+import io.correcta.assessment.repositories.AssessmentQuestionResultLogRepository
+import io.correcta.assessment.repositories.AssessmentQuestionResultRepository
 import io.correcta.assessment.repositories.AssessmentQuestionTestcaseRepository
 import io.correcta.assessment.repositories.AssessmentSessionRepository
 import io.correcta.core.exceptions.BadRequestException
@@ -23,6 +26,8 @@ import io.correcta.core.utils.SlugExt.toSlug
 import io.correcta.core.utils.SlugExt.uniqueSlug
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.math.BigDecimal
+import java.math.RoundingMode
 
 /** Business rules of the questions of an assessment. */
 @Service
@@ -32,6 +37,8 @@ class AssessmentQuestionService(
   val assessmentSessionRepository: AssessmentSessionRepository,
   val assessmentQuestionTestcaseRepository: AssessmentQuestionTestcaseRepository,
   val assessmentQuestionReader: AssessmentQuestionReader,
+  val assessmentQuestionResultRepository: AssessmentQuestionResultRepository,
+  val assessmentQuestionResultLogRepository: AssessmentQuestionResultLogRepository,
 ) {
 
   /** Lists the questions visible to the caller, ordered by position. */
@@ -108,7 +115,10 @@ class AssessmentQuestionService(
     return GetAssessmentQuestionResponse.fromQuestion(question, isFaculty = true)
   }
 
-  /** Replaces the fields of a question. The maximum grade cannot change after a student starts the assessment. */
+  /**
+   * Replaces the fields of a question. A new maximum grade rescales the scores already given in the question by the
+   * same ratio, so each student keeps the same share of it; each rescaled score is logged.
+   */
   @Transactional
   fun updateQuestion(assessmentId: String, questionId: String, request: UpdateAssessmentQuestionRequest): GetAssessmentQuestionResponse {
     assessmentAccessService.findManageableAssessment(assessmentId)
@@ -119,8 +129,8 @@ class AssessmentQuestionService(
 
     assertPositionAvailable(assessmentId, position, questionId)
 
-    if (maximumGrade.compareTo(question.maximumGrade) != 0 && assessmentSessionRepository.existsByAssessmentId(assessmentId)) {
-      throw ConflictException("Estudantes já iniciaram a atividade: a nota máxima da questão não pode mudar.")
+    if (maximumGrade.compareTo(question.maximumGrade) != 0) {
+      rescaleScores(question, question.maximumGrade, maximumGrade)
     }
 
     val newSlug = request.slug?.takeIf { it != question.slug }
@@ -156,6 +166,29 @@ class AssessmentQuestionService(
     }
 
     assessmentQuestionRepository.delete(question)
+  }
+
+  /**
+   * Multiplies every score of [question] by `newMaximum / oldMaximum`, two decimals, half up. With an old maximum of 0
+   * every score is already 0 and stays so.
+   */
+  private fun rescaleScores(question: AssessmentQuestion, oldMaximum: BigDecimal, newMaximum: BigDecimal) {
+    if (oldMaximum.signum() == 0) return
+
+    val actorProfileId = assessmentAccessService.getAuthenticatedProfile().profileId
+    val gradedResults = assessmentQuestionResultRepository.findAllByQuestionId(question.id!!).filter { it.score != null }
+
+    gradedResults.forEach { result ->
+      val rescaled = result.score!!.multiply(newMaximum).divide(oldMaximum, 2, RoundingMode.HALF_UP).min(newMaximum)
+
+      if (rescaled.compareTo(result.score) != 0) {
+        result.score = rescaled
+
+        val updatedResult = assessmentQuestionResultRepository.save(result)
+
+        assessmentQuestionResultLogRepository.save(GetAssessmentQuestionResultLogResponse.toLogEntry(updatedResult, actorProfileId))
+      }
+    }
   }
 
   /** Checks that the caller may see the questions of the assessment and tells whether the caller is faculty. */

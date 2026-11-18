@@ -17,7 +17,8 @@ import org.springframework.transaction.annotation.Transactional
 
 /**
  * Reads the final evaluations of a student's submissions, for the student and for the cohort's faculty.
- * A student sees the percentages only when the assessment lets them see their score.
+ * A student sees the percentages only when the assessment lets them see their score and, when the assessment waits
+ * for the grades, once every question of their attempt has a grade.
  */
 @Service
 class SubmissionResultService(
@@ -64,7 +65,7 @@ class SubmissionResultService(
       .map { (studentProfileId, evaluations) -> summarize(studentProfileId, questions, latestByQuestion(evaluations), isFaculty = true) }
   }
 
-  /** What the caller may read: faculty read everything; a student reads the percentages only when the assessment shows them. */
+  /** What the caller may read: faculty read everything; a student reads the percentages only when the assessment releases them. */
   private class Reader(val isFaculty: Boolean, val showsScore: Boolean)
 
   /** Throws `NotFoundException` when the caller cannot see [targetProfileId]'s results. */
@@ -77,7 +78,10 @@ class SubmissionResultService(
       throw NotFoundException("O usuário autenticado não pode ver os resultados do perfil $targetProfileId na avaliação $assessmentId.")
     }
 
-    return Reader(isFaculty = isFaculty, showsScore = isFaculty || assessment.studentsSeeScore)
+    val isScoreReleased = assessment.studentsSeeScore &&
+      (!assessment.scoringWaitsForGrades || assessmentApi.isFullyGraded(assessmentId, targetProfileId))
+
+    return Reader(isFaculty = isFaculty, showsScore = isFaculty || isScoreReleased)
   }
 
   /** The assessment and the caller's membership in its cohort. */

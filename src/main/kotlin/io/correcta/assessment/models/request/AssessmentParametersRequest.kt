@@ -25,6 +25,15 @@ data class AssessmentParametersRequest(
     defaultValue = "true",
   )
   val canViewDefinitiveTestcaseScoringAfterSubmission: Boolean = true,
+
+  @field:Schema(
+    description = "Whether the test case score stays hidden from the student until every question has a grade.",
+    defaultValue = "false",
+  )
+  val showTestcaseScoringOnlyAfterGrading: Boolean = false,
+
+  @field:Schema(description = "Whether the student sees the grades and comments faculty gave them.", defaultValue = "true")
+  val showAssignedGrades: Boolean = true,
 ) {
   /** Builds new, unsaved [AssessmentParameters] for [assessment]. */
   fun toAssessmentParameters(assessment: Assessment): AssessmentParameters = AssessmentParameters(
@@ -33,5 +42,7 @@ data class AssessmentParametersRequest(
     maximumTimeAllowed = this.maximumTimeAllowed,
     showCompilationErrors = this.showCompilationErrors,
     canViewDefinitiveTestcaseScoringAfterSubmission = this.canViewDefinitiveTestcaseScoringAfterSubmission,
+    showTestcaseScoringOnlyAfterGrading = this.showTestcaseScoringOnlyAfterGrading,
+    showAssignedGrades = this.showAssignedGrades,
   )
 }

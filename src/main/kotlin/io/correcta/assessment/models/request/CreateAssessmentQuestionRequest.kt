@@ -39,7 +39,7 @@ data class CreateAssessmentQuestionRequest(
   val codeDrafts: List<CodeDraftRequest> = emptyList(),
 
   @field:Schema(
-    description = "Maximum grade of the question. The assessment grade is the sum of all questions.",
+    description = "Maximum grade of the question. The assessment grade is the mean of its questions.",
     example = "2.5",
   )
   @field:NotNull(message = "A nota máxima é obrigatória")

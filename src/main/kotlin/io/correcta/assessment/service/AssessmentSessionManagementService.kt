@@ -49,11 +49,11 @@ class AssessmentSessionManagementService(
       ?.let { assessmentSessionRepository.findByAssessmentIdAndState(assessmentId, it, pageRequest) }
       ?: assessmentSessionRepository.findByAssessmentId(assessmentId, pageRequest)
 
-    val canViewScoring = assessmentSessionReader.canStudentsViewScoring(assessmentId)
+    val canViewScoring = assessmentSessionReader.studentScoringVisibility(assessmentId)
 
     return sessions.toPagedResponse { session ->
       assessmentSessionLifecycle.showExpiryIfTimeRanOut(session, now)
-      GetAssessmentSessionResponse.fromSession(session, now, canViewScoring)
+      GetAssessmentSessionResponse.fromSession(session, now, canViewScoring(session.studentProfileId))
     }
   }
 

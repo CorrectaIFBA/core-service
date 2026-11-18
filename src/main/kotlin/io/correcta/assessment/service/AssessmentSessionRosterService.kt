@@ -87,7 +87,7 @@ class AssessmentSessionRosterService(
     val reopeningsBySessionId = assessmentSessionEventRepository
       .countByTypePerSessionOfAssessment(assessmentId, AssessmentSessionEventType.REOPENED)
       .associate { it.sessionId to it.total.toInt() }
-    val canViewScoring = assessmentSessionReader.canStudentsViewScoring(assessmentId)
+    val canViewScoring = assessmentSessionReader.studentScoringVisibility(assessmentId)
 
     return sessions.map { session ->
       val rosterEntry = rosterByProfileId[session.studentProfileId]
@@ -98,7 +98,7 @@ class AssessmentSessionRosterService(
         currentMember = rosterEntry?.current ?: false,
         attempt = 1 + (reopeningsBySessionId[session.id] ?: 0),
         elapsedSeconds = Duration.between(session.startedAt, session.finishedAt ?: now).seconds.coerceAtLeast(0),
-        session = GetAssessmentSessionResponse.fromSession(session, now, canViewScoring),
+        session = GetAssessmentSessionResponse.fromSession(session, now, canViewScoring(session.studentProfileId)),
       )
     }
   }

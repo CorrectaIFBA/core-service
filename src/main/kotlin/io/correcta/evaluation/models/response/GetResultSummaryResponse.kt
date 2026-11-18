@@ -39,6 +39,6 @@ enum class ResultSummaryStatus {
   /** Some evaluation ended without a percentage, or the assessment has no questions. */
   UNAVAILABLE,
 
-  /** The assessment does not let students see their score. */
+  /** The assessment does not let students see their score, or holds it back until every question has a grade. */
   HIDDEN,
 }

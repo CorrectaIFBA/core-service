@@ -1,6 +1,8 @@
 package io.correcta.assessment.service
 
 import io.correcta.assessment.entities.AssessmentQuestion
+import io.correcta.assessment.entities.AssessmentQuestionResult
+import io.correcta.assessment.entities.AssessmentQuestionResultLog
 import io.correcta.assessment.entities.AssessmentQuestionTestcaseType
 import io.correcta.assessment.entities.AssessmentState
 import io.correcta.assessment.entities.CodeDraft
@@ -9,11 +11,14 @@ import io.correcta.assessment.models.request.CodeDraftRequest
 import io.correcta.assessment.models.request.CreateAssessmentQuestionRequest
 import io.correcta.assessment.models.request.UpdateAssessmentQuestionRequest
 import io.correcta.assessment.repositories.AssessmentQuestionRepository
+import io.correcta.assessment.repositories.AssessmentQuestionResultLogRepository
+import io.correcta.assessment.repositories.AssessmentQuestionResultRepository
 import io.correcta.assessment.repositories.AssessmentQuestionTestcaseRepository
 import io.correcta.assessment.repositories.AssessmentSessionRepository
 import io.correcta.assessment.support.Fixtures.NOW
 import io.correcta.assessment.support.Fixtures.assessment
 import io.correcta.assessment.support.Fixtures.membership
+import io.correcta.assessment.support.Fixtures.principal
 import io.correcta.assessment.support.Fixtures.question
 import io.correcta.assessment.support.Fixtures.testcase
 import io.correcta.assessment.support.anyValue
@@ -30,6 +35,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.mockito.Mockito.never
+import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import java.math.BigDecimal
 
@@ -40,7 +46,17 @@ class AssessmentQuestionServiceTest {
   private val sessionRepository = mock<AssessmentSessionRepository>()
   private val testcaseRepository = mock<AssessmentQuestionTestcaseRepository>()
 
-  private val service = AssessmentQuestionService(questionRepository, accessService, sessionRepository, testcaseRepository, AssessmentQuestionReader(questionRepository, testcaseRepository))
+  private val resultRepository = mock<AssessmentQuestionResultRepository>()
+  private val logRepository = mock<AssessmentQuestionResultLogRepository>()
+  private val service = AssessmentQuestionService(
+    questionRepository,
+    accessService,
+    sessionRepository,
+    testcaseRepository,
+    AssessmentQuestionReader(questionRepository, testcaseRepository),
+    resultRepository,
+    logRepository,
+  )
 
   private val assessment = assessment()
   private val question = question(assessment)
@@ -220,12 +236,45 @@ class AssessmentQuestionServiceTest {
   }
 
   @Test
-  fun `the maximum grade only changes before students start`() {
+  fun `a new maximum grade rescales the given scores by the same ratio and logs them`() {
+    whenever(accessService.getAuthenticatedProfile()).thenReturn(principal("faculty-a"))
+    val full = AssessmentQuestionResult(id = "result-a", question = question, studentProfileId = "student-a", score = BigDecimal("2.50"))
+    val half = AssessmentQuestionResult(id = "result-b", question = question, studentProfileId = "student-b", score = BigDecimal("1.25"))
+    val third = AssessmentQuestionResult(id = "result-c", question = question, studentProfileId = "student-c", score = BigDecimal("0.83"))
+    val ungraded = AssessmentQuestionResult(id = "result-d", question = question, studentProfileId = "student-d", comment = "Sem envio.")
+    whenever(resultRepository.findAllByQuestionId(question.id!!)).thenReturn(listOf(full, half, third, ungraded))
+    whenever(resultRepository.save(anyValue<AssessmentQuestionResult>())).thenReturnFirstArgument()
+    whenever(logRepository.save(anyValue<AssessmentQuestionResultLog>())).thenReturnFirstArgument()
+    whenever(sessionRepository.existsByAssessmentId(assessmentId)).thenReturn(true)
+
     assertEquals(BigDecimal("5"), service.updateQuestion(assessmentId, question.id!!, updateRequest(maximumGrade = "5")).maximumGrade)
 
-    whenever(sessionRepository.existsByAssessmentId(assessmentId)).thenReturn(true)
-    assertThrows<ConflictException> { service.updateQuestion(assessmentId, question.id!!, updateRequest(maximumGrade = "3")) }
-    assertEquals(BigDecimal("5.00"), service.updateQuestion(assessmentId, question.id!!, updateRequest(maximumGrade = "5.00")).maximumGrade)
+    assertEquals(listOf(BigDecimal("5.00"), BigDecimal("2.50"), BigDecimal("1.66"), null), listOf(full, half, third, ungraded).map { it.score })
+    verify(logRepository, times(3)).save(anyValue<AssessmentQuestionResultLog>())
+
+    service.updateQuestion(assessmentId, question.id!!, updateRequest(maximumGrade = "2.5"))
+
+    assertEquals(listOf(BigDecimal("2.50"), BigDecimal("1.25"), BigDecimal("0.83")), listOf(full, half, third).map { it.score })
+  }
+
+  @Test
+  fun `an unchanged maximum grade leaves the scores alone`() {
+    service.updateQuestion(assessmentId, question.id!!, updateRequest(maximumGrade = "2.50"))
+
+    verify(resultRepository, never()).findAllByQuestionId(anyValue())
+  }
+
+  @Test
+  fun `a maximum grade of 0 makes every score 0`() {
+    whenever(accessService.getAuthenticatedProfile()).thenReturn(principal("faculty-a"))
+    val graded = AssessmentQuestionResult(id = "result-a", question = question, studentProfileId = "student-a", score = BigDecimal("2.00"))
+    whenever(resultRepository.findAllByQuestionId(question.id!!)).thenReturn(listOf(graded))
+    whenever(resultRepository.save(anyValue<AssessmentQuestionResult>())).thenReturnFirstArgument()
+    whenever(logRepository.save(anyValue<AssessmentQuestionResultLog>())).thenReturnFirstArgument()
+
+    service.updateQuestion(assessmentId, question.id!!, updateRequest(maximumGrade = "0"))
+
+    assertEquals(0, graded.score!!.signum())
   }
 
   @Test

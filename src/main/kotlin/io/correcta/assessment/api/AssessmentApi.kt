@@ -22,4 +22,7 @@ interface AssessmentApi {
 
   /** Every question of the assessment, ordered by position. Empty when the assessment has none. */
   fun findQuestions(assessmentId: String): List<AssessmentQuestionSummaryView>
+
+  /** Whether every question of the assessment has a grade for [studentProfileId]. True when the assessment has no questions. */
+  fun isFullyGraded(assessmentId: String, studentProfileId: String): Boolean
 }

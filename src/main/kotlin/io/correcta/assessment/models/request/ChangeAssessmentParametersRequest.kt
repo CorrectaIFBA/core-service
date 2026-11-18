@@ -21,6 +21,12 @@ data class ChangeAssessmentParametersRequest(
 
   @field:Schema(description = "Whether the student may view the definitive test case scoring after submission. Null keeps the current value.")
   val canViewDefinitiveTestcaseScoringAfterSubmission: Boolean? = null,
+
+  @field:Schema(description = "Whether the test case score stays hidden until every question has a grade. Null keeps the current value.")
+  val showTestcaseScoringOnlyAfterGrading: Boolean? = null,
+
+  @field:Schema(description = "Whether the student sees the grades and comments faculty gave them. Null keeps the current value.")
+  val showAssignedGrades: Boolean? = null,
 ) {
   /**
    * Copies the non-null fields to [assessmentParameters]. A `maximumTimeAllowed` of 0 removes the time limit.
@@ -32,5 +38,7 @@ data class ChangeAssessmentParametersRequest(
     canViewDefinitiveTestcaseScoringAfterSubmission?.let {
       assessmentParameters.canViewDefinitiveTestcaseScoringAfterSubmission = it
     }
+    showTestcaseScoringOnlyAfterGrading?.let { assessmentParameters.showTestcaseScoringOnlyAfterGrading = it }
+    showAssignedGrades?.let { assessmentParameters.showAssignedGrades = it }
   }
 }

@@ -3,7 +3,7 @@ package io.correcta.assessment.service
 import io.correcta.assessment.entities.Assessment
 import io.correcta.assessment.entities.AssessmentParameterChangeLog
 import io.correcta.assessment.entities.AssessmentParameters
-import io.correcta.assessment.entities.AssessmentResult
+import io.correcta.assessment.entities.AssessmentQuestionResult
 import io.correcta.assessment.entities.AssessmentState
 import io.correcta.assessment.models.request.AssessmentFilterRequest
 import io.correcta.assessment.models.request.AssessmentParametersRequest
@@ -14,13 +14,14 @@ import io.correcta.assessment.models.response.GetAssessmentSessionSummaryRespons
 import io.correcta.assessment.repositories.AssessmentParameterChangeLogRepository
 import io.correcta.assessment.repositories.AssessmentParametersRepository
 import io.correcta.assessment.repositories.AssessmentQuestionRepository
+import io.correcta.assessment.repositories.AssessmentQuestionResultRepository
 import io.correcta.assessment.repositories.AssessmentRepository
-import io.correcta.assessment.repositories.AssessmentResultRepository
 import io.correcta.assessment.support.Fixtures.NOW
 import io.correcta.assessment.support.Fixtures.assessment
 import io.correcta.assessment.support.Fixtures.membership
 import io.correcta.assessment.support.Fixtures.parameters
 import io.correcta.assessment.support.Fixtures.principal
+import io.correcta.assessment.support.Fixtures.question
 import io.correcta.assessment.support.Fixtures.session
 import io.correcta.assessment.support.anyValue
 import io.correcta.assessment.support.mock
@@ -42,7 +43,6 @@ import org.mockito.ArgumentCaptor
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.springframework.data.domain.PageImpl
-import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.domain.Specification
 import java.math.BigDecimal
@@ -55,7 +55,7 @@ class AssessmentServiceTest {
   private val parametersRepository = mock<AssessmentParametersRepository>()
   private val changeLogRepository = mock<AssessmentParameterChangeLogRepository>()
   private val questionRepository = mock<AssessmentQuestionRepository>()
-  private val resultRepository = mock<AssessmentResultRepository>()
+  private val resultRepository = mock<AssessmentQuestionResultRepository>()
   private val accessService = mock<AssessmentAccessService>()
   private val sessionService = mock<AssessmentSessionService>()
 
@@ -114,7 +114,7 @@ class AssessmentServiceTest {
     assertSame(parametersRepository, service.assessmentParametersRepository)
     assertSame(changeLogRepository, service.assessmentParameterChangeLogRepository)
     assertSame(questionRepository, service.assessmentQuestionRepository)
-    assertSame(resultRepository, service.assessmentResultRepository)
+    assertSame(resultRepository, service.assessmentQuestionResultRepository)
     assertSame(accessService, service.assessmentAccessService)
     assertSame(sessionService, service.assessmentSessionService)
   }
@@ -125,9 +125,14 @@ class AssessmentServiceTest {
     whenever(assessmentRepository.findAll(anyValue<Specification<Assessment>>(), anyValue<Pageable>()))
       .thenAnswer { PageImpl(listOf(assessment), it.getArgument<Pageable>(1), 1) }
     whenever(parametersRepository.findAllByAssessmentIdIn(listOf(assessmentId))).thenReturn(listOf(parameters(assessment)))
-    whenever(questionRepository.summarizeByAssessmentIds(listOf(assessmentId))).thenReturn(listOf(Summary(assessmentId, 2, BigDecimal("5"))))
-    whenever(resultRepository.findByAssessmentIdInAndStudentProfileId(listOf(assessmentId), "student-a"))
-      .thenReturn(listOf(AssessmentResult(assessment = assessment, studentProfileId = "student-a", finalScore = BigDecimal("4"))))
+    whenever(questionRepository.summarizeByAssessmentIds(listOf(assessmentId))).thenReturn(listOf(Summary(assessmentId, 3, BigDecimal("5"))))
+    whenever(resultRepository.findAllByQuestion_Assessment_IdInAndStudentProfileId(listOf(assessmentId), "student-a"))
+      .thenReturn(
+        listOf(
+          AssessmentQuestionResult(question = question(assessment, id = "question-1"), studentProfileId = "student-a", score = BigDecimal("4")),
+          AssessmentQuestionResult(question = question(assessment, id = "question-2"), studentProfileId = "student-a", score = BigDecimal("6")),
+        ),
+      )
     whenever(sessionService.summarizeMySessions(listOf(assessmentId)))
       .thenReturn(mapOf(assessmentId to GetAssessmentSessionSummaryResponse.fromSession(session(assessment), NOW)))
 
@@ -137,9 +142,9 @@ class AssessmentServiceTest {
     assertEquals(1, page.totalElements)
     assertEquals("title", page.sortBy)
     assertEquals("parameters-1", item.parameters!!.id)
-    assertEquals(2, item.questionCount)
+    assertEquals(3, item.questionCount)
     assertEquals(BigDecimal("5"), item.totalGrade)
-    assertEquals(BigDecimal("4"), item.score)
+    assertEquals(BigDecimal("3.33"), item.score)
     assertEquals("session-1", item.mySession!!.id)
   }
 
