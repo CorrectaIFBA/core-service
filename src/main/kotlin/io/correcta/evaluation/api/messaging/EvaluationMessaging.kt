@@ -14,4 +14,13 @@ object EvaluationMessaging {
 
   const val TRIGGER_EVALUATION_QUEUE = "evaluation-orchestrator.evaluation-trigger"
   const val DISPATCH_RUNNER_QUEUE = "evaluation-runner.evaluation-dispatch-runner"
+
+  /*
+   * Events of every dispatch, published by evaluation-worker and applied here.
+   * One active consumer at a time (x-single-active-consumer), so events are
+   * applied in publish order even with several core-service replicas.
+   * evaluation-worker declares the same queue (DispatchMessaging); keep both identical.
+   */
+  const val EVALUATION_EVENTS_KEY = "evaluation.events"
+  const val EVALUATION_EVENTS_QUEUE = "evaluation-orchestrator.evaluation-events"
 }

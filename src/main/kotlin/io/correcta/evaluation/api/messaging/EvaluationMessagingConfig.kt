@@ -19,12 +19,14 @@ class EvaluationMessagingConfig {
     val declarables = mutableListOf<Declarable>(exchange, deadLetters)
 
     listOf(
-      EvaluationMessaging.TRIGGER_EVALUATION_QUEUE to EvaluationMessaging.TRIGGER_EVALUATION_KEY,
-      EvaluationMessaging.DISPATCH_RUNNER_QUEUE to EvaluationMessaging.DISPATCH_RUNNER_KEY,
-    ).forEach { (name, routingKey) ->
+      Triple(EvaluationMessaging.TRIGGER_EVALUATION_QUEUE, EvaluationMessaging.TRIGGER_EVALUATION_KEY, false),
+      Triple(EvaluationMessaging.DISPATCH_RUNNER_QUEUE, EvaluationMessaging.DISPATCH_RUNNER_KEY, false),
+      Triple(EvaluationMessaging.EVALUATION_EVENTS_QUEUE, EvaluationMessaging.EVALUATION_EVENTS_KEY, true),
+    ).forEach { (name, routingKey, singleActiveConsumer) ->
       val queue = QueueBuilder.durable(name)
         .deadLetterExchange(EvaluationMessaging.DEAD_LETTER_EXCHANGE)
         .deadLetterRoutingKey(name)
+        .apply { if (singleActiveConsumer) singleActiveConsumer() }
         .build()
       val deadLetterQueue = QueueBuilder.durable("$name.dlq").build()
 

@@ -45,7 +45,6 @@ dependencies {
   implementation(libs.spring.boot.starter.web)
   implementation(libs.spring.boot.starter.websocket)
   implementation(libs.spring.cloud.starter.openfeign)
-  implementation(libs.spring.kafka)
   implementation(libs.flyway.core)
   implementation(libs.flyway.database.postgresql)
   implementation(libs.jackson.module.kotlin)

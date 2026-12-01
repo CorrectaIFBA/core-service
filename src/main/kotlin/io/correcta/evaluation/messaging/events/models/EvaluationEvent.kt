@@ -6,7 +6,7 @@ import io.correcta.evaluation.api.messaging.EvaluationType
 import java.time.Instant
 
 /*
- * Events published to Kafka for one dispatch. They mirror the runner's
+ * Events published to RabbitMQ for one dispatch. They mirror the runner's
  * ExecutionEvent stream (runner.proto), one subtype per payload.
  *
  * Wire format: JSON with a "type" field naming the subtype. evaluation-worker publishes
