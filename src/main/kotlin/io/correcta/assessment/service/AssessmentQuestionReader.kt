@@ -1,7 +1,9 @@
 package io.correcta.assessment.service
 
 import io.correcta.assessment.entities.AssessmentQuestion
+import io.correcta.assessment.entities.AssessmentQuestionCriterion
 import io.correcta.assessment.entities.AssessmentQuestionTestcase
+import io.correcta.assessment.repositories.AssessmentQuestionCriterionRepository
 import io.correcta.assessment.repositories.AssessmentQuestionRepository
 import io.correcta.assessment.repositories.AssessmentQuestionTestcaseRepository
 import io.correcta.core.exceptions.NotFoundException
@@ -12,6 +14,7 @@ import org.springframework.stereotype.Component
 class AssessmentQuestionReader(
   val assessmentQuestionRepository: AssessmentQuestionRepository,
   val assessmentQuestionTestcaseRepository: AssessmentQuestionTestcaseRepository,
+  val assessmentQuestionCriterionRepository: AssessmentQuestionCriterionRepository,
 ) {
 
   /** Loads a question of the assessment. Throws [NotFoundException] (404) when it does not exist. */
@@ -31,5 +34,20 @@ class AssessmentQuestionReader(
     }
 
     return testcases
+  }
+
+  /** Loads a criterion of the question. Throws [NotFoundException] (404) when it does not exist. */
+  fun getCriterionOfQuestion(questionId: String, criterionId: String): AssessmentQuestionCriterion = assessmentQuestionCriterionRepository.findByIdAndQuestionId(criterionId, questionId)
+    ?: throw NotFoundException("Critério não encontrado.")
+
+  /** Loads every listed criterion of the question. Throws [NotFoundException] (404) when any of them does not exist. */
+  fun getCriteriaOfQuestion(questionId: String, criterionIds: List<String>): List<AssessmentQuestionCriterion> {
+    val criteria = assessmentQuestionCriterionRepository.findByQuestionIdAndIdInOrderByCreatedAtAsc(questionId, criterionIds)
+
+    if (criteria.size != criterionIds.toSet().size) {
+      throw NotFoundException("Critério não encontrado.")
+    }
+
+    return criteria
   }
 }
