@@ -4,10 +4,12 @@ import io.correcta.cohort.entities.CohortInvitationCode
 import io.correcta.cohort.entities.CohortInvitationCodeState
 import io.correcta.cohort.entities.CohortRole
 import io.correcta.cohort.entities.CohortState
+import io.correcta.cohort.entities.MembershipInvitationState
 import io.correcta.cohort.models.request.CreateInvitationCodeRequest
 import io.correcta.cohort.models.response.GetCohortMembershipResponse
 import io.correcta.cohort.models.response.GetInvitationCodeResponse
 import io.correcta.cohort.repositories.CohortInvitationCodeRepository
+import io.correcta.cohort.repositories.CohortMembershipInvitationRepository
 import io.correcta.cohort.repositories.CohortMembershipRepository
 import io.correcta.cohort.repositories.CohortRepository
 import io.correcta.cohort.utils.ExpirationExt.withinLifetime
@@ -27,6 +29,7 @@ class CohortInvitationCodeService(
   val cohortRepository: CohortRepository,
   val cohortInvitationCodeRepository: CohortInvitationCodeRepository,
   val cohortMembershipRepository: CohortMembershipRepository,
+  val cohortMembershipInvitationRepository: CohortMembershipInvitationRepository,
   val cohortAccessService: CohortAccessService,
   val cohortMembershipService: CohortMembershipService,
   val identityProfileService: IdentityProfileService,
@@ -85,6 +88,7 @@ class CohortInvitationCodeService(
    * Adds the caller to the cohort of [code], with the role of the caller profile type.
    *
    * [code] is case-insensitive and may contain separators. Removed members can return only through a direct invitation.
+   * Pending direct invitations of the caller to the cohort are revoked, since the caller is now a member.
    */
   @Transactional
   fun joinCohort(code: String): GetCohortMembershipResponse {
@@ -105,6 +109,14 @@ class CohortInvitationCodeService(
       ?: throw ForbiddenException("Seu perfil não está elegível para participar de turmas.")
 
     val membership = cohortMembershipService.addMember(cohort, profileId, CohortRole.valueOf(profile.type))
+
+    val now = Instant.now()
+    cohortMembershipInvitationRepository
+      .findByCohortIdAndProfileIdAndState(cohort.id!!, profileId, MembershipInvitationState.PENDING)
+      .forEach {
+        it.state = MembershipInvitationState.REVOKED
+        it.revokedAt = now
+      }
 
     return GetCohortMembershipResponse.fromMembership(membership)
   }

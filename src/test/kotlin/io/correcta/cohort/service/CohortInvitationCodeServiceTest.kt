@@ -4,8 +4,10 @@ import io.correcta.cohort.entities.CohortInvitationCode
 import io.correcta.cohort.entities.CohortInvitationCodeState
 import io.correcta.cohort.entities.CohortRole
 import io.correcta.cohort.entities.CohortState
+import io.correcta.cohort.entities.MembershipInvitationState
 import io.correcta.cohort.models.request.CreateInvitationCodeRequest
 import io.correcta.cohort.repositories.CohortInvitationCodeRepository
+import io.correcta.cohort.repositories.CohortMembershipInvitationRepository
 import io.correcta.cohort.repositories.CohortMembershipRepository
 import io.correcta.cohort.repositories.CohortRepository
 import io.correcta.cohort.support.Fixtures
@@ -29,6 +31,7 @@ class CohortInvitationCodeServiceTest {
   private val cohortRepository = mock<CohortRepository>()
   private val cohortInvitationCodeRepository = mock<CohortInvitationCodeRepository>()
   private val cohortMembershipRepository = mock<CohortMembershipRepository>()
+  private val cohortMembershipInvitationRepository = mock<CohortMembershipInvitationRepository>()
   private val cohortAccessService = mock<CohortAccessService>()
   private val cohortMembershipService = mock<CohortMembershipService>()
   private val identityProfileService = mock<IdentityProfileService>()
@@ -37,6 +40,7 @@ class CohortInvitationCodeServiceTest {
     cohortRepository,
     cohortInvitationCodeRepository,
     cohortMembershipRepository,
+    cohortMembershipInvitationRepository,
     cohortAccessService,
     cohortMembershipService,
     identityProfileService,
@@ -110,6 +114,22 @@ class CohortInvitationCodeServiceTest {
     whenever(cohortMembershipService.addMember(cohort, "student", CohortRole.STUDENT)).doReturn(Fixtures.membership(cohort))
 
     assertEquals(CohortRole.STUDENT, service.joinCohort("abcd-2345").role)
+  }
+
+  @Test
+  fun `revokes pending invitations of the profile when joining by code`() {
+    val invitation = Fixtures.invitation(cohort, "student")
+    whenever(cohortInvitationCodeRepository.findByCode("ABCD2345")).doReturn(Fixtures.invitationCode(cohort))
+    whenever(identityProfileService.findProfile("student")).doReturn(Fixtures.profile())
+    whenever(cohortMembershipService.addMember(cohort, "student", CohortRole.STUDENT)).doReturn(Fixtures.membership(cohort))
+    whenever(
+      cohortMembershipInvitationRepository.findByCohortIdAndProfileIdAndState("cohort-1", "student", MembershipInvitationState.PENDING),
+    ).doReturn(listOf(invitation))
+
+    service.joinCohort("ABCD2345")
+
+    assertEquals(MembershipInvitationState.REVOKED, invitation.state)
+    assertNotNull(invitation.revokedAt)
   }
 
   @Test
