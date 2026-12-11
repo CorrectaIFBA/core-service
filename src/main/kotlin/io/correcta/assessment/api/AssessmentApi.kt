@@ -25,4 +25,10 @@ interface AssessmentApi {
 
   /** Whether every question of the assessment has a grade for [studentProfileId]. True when the assessment has no questions. */
   fun isFullyGraded(assessmentId: String, studentProfileId: String): Boolean
+
+  /**
+   * Clears every question grade of [studentProfileId], logged as changed by [actorProfileId]. No access checks: the
+   * caller checks that the actor is faculty of the assessment's cohort.
+   */
+  fun clearStudentGrades(assessmentId: String, studentProfileId: String, actorProfileId: String)
 }

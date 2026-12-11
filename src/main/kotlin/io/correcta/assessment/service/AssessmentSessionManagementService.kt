@@ -30,6 +30,7 @@ class AssessmentSessionManagementService(
   val assessmentAccessService: AssessmentAccessService,
   val assessmentSessionReader: AssessmentSessionReader,
   val assessmentSessionLifecycle: AssessmentSessionLifecycle,
+  val assessmentQuestionResultService: AssessmentQuestionResultService,
   val clock: Clock,
 ) {
 
@@ -130,6 +131,8 @@ class AssessmentSessionManagementService(
     session.lastHeartbeatAt = now
 
     assessmentSessionLifecycle.recordEvent(session, AssessmentSessionEventType.REOPENED, now, actorProfileId, buildTimeChangeDetail(request))
+
+    if (request.clearGrades) assessmentQuestionResultService.clearStudentGrades(assessmentId, session.studentProfileId, actorProfileId)
 
     return assessmentSessionReader.buildSessionResponse(assessmentSessionRepository.saveAndFlush(session), now)
   }

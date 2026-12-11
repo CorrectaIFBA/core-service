@@ -1,9 +1,11 @@
 package io.correcta.assessment.service
 
+import io.correcta.assessment.api.AssessmentCriterionView
 import io.correcta.assessment.api.AssessmentQuestionSummaryView
 import io.correcta.assessment.api.AssessmentQuestionView
 import io.correcta.assessment.api.AssessmentTestcaseView
 import io.correcta.assessment.entities.AssessmentQuestion
+import io.correcta.assessment.entities.AssessmentQuestionCriterion
 import io.correcta.assessment.entities.AssessmentQuestionTestcase
 import io.correcta.assessment.entities.AssessmentQuestionTestcaseType
 import io.correcta.assessment.entities.AssessmentState
@@ -14,6 +16,7 @@ import io.correcta.assessment.models.request.CreateAssessmentQuestionRequest
 import io.correcta.assessment.models.request.UpdateAssessmentQuestionRequest
 import io.correcta.assessment.models.response.GetAssessmentQuestionResponse
 import io.correcta.assessment.models.response.GetAssessmentQuestionResultLogResponse
+import io.correcta.assessment.repositories.AssessmentQuestionCriterionRepository
 import io.correcta.assessment.repositories.AssessmentQuestionRepository
 import io.correcta.assessment.repositories.AssessmentQuestionResultLogRepository
 import io.correcta.assessment.repositories.AssessmentQuestionResultRepository
@@ -39,6 +42,7 @@ class AssessmentQuestionService(
   val assessmentQuestionReader: AssessmentQuestionReader,
   val assessmentQuestionResultRepository: AssessmentQuestionResultRepository,
   val assessmentQuestionResultLogRepository: AssessmentQuestionResultLogRepository,
+  val assessmentQuestionCriterionRepository: AssessmentQuestionCriterionRepository,
 ) {
 
   /** Lists the questions visible to the caller, ordered by position. */
@@ -67,7 +71,8 @@ class AssessmentQuestionService(
     .map { AssessmentQuestionSummaryView(id = it.id!!, position = it.position, title = it.title) }
 
   /**
-   * Returns the harness for [language] and the test cases of [types] (all types when empty). No access checks: internal use only.
+   * Returns the harness for [language], the test cases of [types] (all types when empty) and the criteria.
+   * No access checks: internal use only. Criteria are faculty-only data.
    */
   @Transactional(readOnly = true)
   fun getQuestionView(
@@ -83,9 +88,11 @@ class AssessmentQuestionService(
     return AssessmentQuestionView(
       id = question.id!!,
       assessmentId = assessmentId,
+      statement = question.statement,
       language = codeDraft.language.name,
       harness = codeDraft.harness,
       testcases = findTestcasesOfTypes(questionId, types).map(::toTestcaseView),
+      criteria = assessmentQuestionCriterionRepository.findByQuestionIdOrderByCreatedAtAsc(questionId).map(::toCriterionView),
     )
   }
 
@@ -217,6 +224,16 @@ class AssessmentQuestionService(
     type = testcase.type.name,
     createdAt = testcase.createdAt!!.toString(),
     updatedAt = testcase.updatedAt!!.toString(),
+  )
+
+  private fun toCriterionView(criterion: AssessmentQuestionCriterion): AssessmentCriterionView = AssessmentCriterionView(
+    id = criterion.id!!,
+    questionId = criterion.question.id!!,
+    title = criterion.title,
+    description = criterion.description,
+    weight = criterion.weight,
+    createdAt = criterion.createdAt!!.toString(),
+    updatedAt = criterion.updatedAt!!.toString(),
   )
 
   /** Throws [BadRequestException] (400) when two code drafts use the same language. */

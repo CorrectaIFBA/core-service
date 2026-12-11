@@ -13,6 +13,12 @@ interface EvaluationRepository :
 
   fun existsBySubmissionId(submissionId: String): Boolean
 
+  fun findBySubmissionId(submissionId: String): Evaluation?
+
+  fun findByTestCaseDispatchId(testCaseDispatchId: String): Evaluation?
+
+  fun findByCriteriaDispatchId(criteriaDispatchId: String): Evaluation?
+
   @EntityGraph(attributePaths = ["testCaseResults"])
   fun findByAssessmentIdAndStudentProfileId(assessmentId: String, studentProfileId: String): List<Evaluation>
 

@@ -42,4 +42,8 @@ class AssessmentApiImpl(
   override fun findQuestions(assessmentId: String): List<AssessmentQuestionSummaryView> = assessmentQuestionService.getQuestionSummaryViews(assessmentId)
 
   override fun isFullyGraded(assessmentId: String, studentProfileId: String): Boolean = assessmentQuestionResultService.isFullyGraded(assessmentId, studentProfileId)
+
+  override fun clearStudentGrades(assessmentId: String, studentProfileId: String, actorProfileId: String) {
+    assessmentQuestionResultService.clearStudentGrades(assessmentId, studentProfileId, actorProfileId)
+  }
 }

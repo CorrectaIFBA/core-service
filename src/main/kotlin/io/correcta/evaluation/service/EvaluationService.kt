@@ -46,11 +46,6 @@ class EvaluationService(
     }
   }
 
-  @Transactional
-  fun createEvaluation(): GetEvaluationResponse {
-    TODO("Not implemented")
-  }
-
   companion object {
     const val EVALUATIONS_CACHE = "evaluations"
   }

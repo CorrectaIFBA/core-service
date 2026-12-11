@@ -2,8 +2,10 @@ package io.correcta.workspace.controllers
 
 import io.correcta.core.security.annotations.IsLoggedUser
 import io.correcta.core.security.annotations.IsProfileType
+import io.correcta.workspace.models.request.ReevaluateSubmissionRequest
 import io.correcta.workspace.models.request.SaveDraftRevisionRequest
 import io.correcta.workspace.models.response.GetWorkspaceResponse
+import io.correcta.workspace.models.response.ReevaluateSubmissionResponse
 import io.correcta.workspace.models.response.SavedDraftRevisionResponse
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
@@ -20,7 +22,8 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseStatus
 
 /**
- * Student-facing API. Every endpoint requires a logged-in STUDENT; the profile comes from the gateway's identity headers.
+ * Workspace API. Mostly student-facing; faculty read submitted workspaces and ask for re-evaluations. The profile comes
+ * from the gateway's identity headers.
  */
 @RequestMapping("/workspaces")
 @Tag(name = "Workspace", description = "Student code workspaces.")
@@ -69,4 +72,17 @@ interface WorkspaceController {
     @PathVariable assessmentId: String,
     @RequestParam(name = "profileId", required = false) profileId: String?,
   ): ResponseEntity<List<GetWorkspaceResponse>>
+
+  /**
+   * Faculty of the cohort: evaluates a student's submission again, the test cases, the criteria or both, for the latest
+   * submission of every question. The evaluation runs in the background; the results show as they come.
+   */
+  @PostMapping("/assessment/{assessmentId}/reevaluations")
+  @IsLoggedUser
+  @IsProfileType("FACULTY")
+  @ResponseStatus(HttpStatus.ACCEPTED)
+  fun reevaluateSubmission(
+    @PathVariable assessmentId: String,
+    @Valid @RequestBody request: ReevaluateSubmissionRequest,
+  ): ReevaluateSubmissionResponse
 }

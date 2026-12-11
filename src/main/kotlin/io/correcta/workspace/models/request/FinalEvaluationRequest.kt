@@ -1,14 +1,16 @@
 package io.correcta.workspace.models.request
 
+import io.correcta.evaluation.api.messaging.EvaluationPart
 import io.correcta.evaluation.api.messaging.EvaluationType
 import io.correcta.evaluation.api.messaging.TriggerEvaluationRequest
 import io.correcta.workspace.entities.AssessmentQuestionSubmission
 import io.correcta.workspace.entities.AssessmentQuestionWorkspace
 
-/** Official evaluation of a submission; the result is tied to [submission]. */
+/** Official evaluation of a submission; the result is tied to [submission]. [reevaluatedParts] runs those parts of it again. */
 data class FinalEvaluationRequest(
   val submission: AssessmentQuestionSubmission,
   val workspace: AssessmentQuestionWorkspace,
+  val reevaluatedParts: Set<EvaluationPart>? = null,
 ) : EvaluationRequest {
 
   override fun toPayload() = TriggerEvaluationRequest(
@@ -23,5 +25,6 @@ data class FinalEvaluationRequest(
     assessmentId = workspace.assessmentId,
     questionId = workspace.questionId,
     studentProfileId = workspace.studentProfileId,
+    reevaluatedParts = reevaluatedParts,
   )
 }

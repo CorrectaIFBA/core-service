@@ -1,16 +1,18 @@
 package io.correcta.evaluation.models.response
 
+import io.correcta.evaluation.entities.CriterionEvidenceType
 import io.correcta.evaluation.entities.Evaluation
 import io.correcta.evaluation.entities.EvaluationStatus
 import io.correcta.evaluation.entities.TestCaseResultStatus
 import io.correcta.evaluation.models.enums.TestcaseType
+import java.math.BigDecimal
 
 /**
  * Final evaluation of the latest submission of one question.
  *
  * Students get only [status] and [percentage], and the percentage only when the assessment lets them see their score.
- * Faculty also get the counts, the compilation outcome and every test
- * case result; those fields are null for students.
+ * Faculty also get the counts, the compilation outcome, every test case result, the status of each part
+ * (test cases and criteria) and every criterion result; those fields are null for students.
  */
 data class GetSubmissionResultResponse(
   val questionId: String,
@@ -27,8 +29,44 @@ data class GetSubmissionResultResponse(
   val compilationMessage: String?,
   val errorMessage: String?,
   val testCases: List<TestCase>?,
+  /** Status of the test case run alone; it can end before or after the criteria. */
+  val testCaseEvaluationStatus: EvaluationStatus?,
+  /** SKIPPED when the LLM evaluation did not run. */
+  val criteriaEvaluationStatus: EvaluationStatus?,
+  /** Why the LLM gateway could not rate the criteria; set when [criteriaEvaluationStatus] is FAILED. */
+  val criteriaErrorMessage: String?,
+  val criteria: List<Criterion>?,
   val evaluatedAt: String,
 ) {
+
+  data class Criterion(
+    val criterionId: String,
+    /** Title, description and weight as they were when the submission was evaluated. */
+    val title: String,
+    val description: String,
+    val weight: Double,
+    /** From 0.00 to 1.00. Null until the LLM gateway rates the criterion. */
+    val rating: BigDecimal?,
+    /** Empty until the LLM gateway rates the criterion. */
+    val evidences: List<Evidence>,
+    val completedAt: String?,
+  )
+
+  data class Evidence(
+    val type: CriterionEvidenceType,
+    /** Effect on the rating, from -1.00 to 1.00. */
+    val impact: BigDecimal,
+    val comment: String,
+    val positions: List<Position>,
+  )
+
+  /** Lines and columns start at 1. Columns are null for a whole-line range. */
+  data class Position(
+    val startLine: Int,
+    val startColumn: Int?,
+    val endLine: Int,
+    val endColumn: Int?,
+  )
 
   data class TestCase(
     val testCaseId: String,
@@ -83,6 +121,26 @@ data class GetSubmissionResultResponse(
               memoryUsageBytes = it.memoryUsageBytes,
               actualOutput = it.actualOutput,
               errorMessage = it.errorMessage,
+            )
+          }
+        } else {
+          null
+        },
+        testCaseEvaluationStatus = if (isFaculty) evaluation.testCaseEvaluationStatus else null,
+        criteriaEvaluationStatus = if (isFaculty) evaluation.criteriaEvaluationStatus else null,
+        criteriaErrorMessage = if (isFaculty) evaluation.criteriaErrorMessage else null,
+        criteria = if (isFaculty) {
+          evaluation.criterionResults.map {
+            Criterion(
+              criterionId = it.criterionId,
+              title = it.title,
+              description = it.description,
+              weight = it.weight,
+              rating = it.rating,
+              evidences = it.evidences.map { evidence ->
+                Evidence(type = evidence.type, impact = evidence.impact, comment = evidence.comment, positions = evidence.positions.map { Position(it.startLine, it.startColumn, it.endLine, it.endColumn) })
+              },
+              completedAt = it.completedAt?.toString(),
             )
           }
         } else {

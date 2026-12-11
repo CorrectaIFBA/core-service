@@ -66,7 +66,8 @@ class AssessmentSessionServiceTest {
   private val reader = AssessmentSessionReader(sessionRepository, parametersRepository, accessService, questionRepository, resultRepository)
   private val lifecycle = AssessmentSessionLifecycle(eventRepository, outbox, clock)
   private val service = AssessmentSessionService(sessionRepository, parametersRepository, accessService, reader, lifecycle, entityManager, clock)
-  private val management = AssessmentSessionManagementService(sessionRepository, eventRepository, accessService, reader, lifecycle, clock)
+  private val resultService = mock<AssessmentQuestionResultService>()
+  private val management = AssessmentSessionManagementService(sessionRepository, eventRepository, accessService, reader, lifecycle, resultService, clock)
 
   private var now: Instant = NOW
   private val assessment = assessment(state = AssessmentState.PUBLISHED)
@@ -381,6 +382,17 @@ class AssessmentSessionServiceTest {
     assertEquals(now.toString(), reopened.lastHeartbeatAt)
     assertEquals("+15 min: Queda de energia", events.single().detail)
     assertEquals("faculty-a", events.single().actorProfileId)
+    org.mockito.Mockito.verifyNoInteractions(resultService)
+  }
+
+  @Test
+  fun `reopening clears the student's grades when asked`() {
+    val session = session(assessment, state = EXPIRED, finishedAt = NOW)
+    facultySession(session)
+
+    management.reopenSession(assessmentId, "session-1", SessionTimeChangeRequest(15, clearGrades = true))
+
+    org.mockito.Mockito.verify(resultService).clearStudentGrades(assessmentId, session.studentProfileId, "faculty-a")
   }
 
   @Test

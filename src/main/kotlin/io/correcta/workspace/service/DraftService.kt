@@ -2,6 +2,7 @@ package io.correcta.workspace.service
 
 import io.correcta.core.exceptions.BadRequestException
 import io.correcta.core.exceptions.PreconditionFailedException
+import io.correcta.core.utils.SourceCodeExt.trimBlankLines
 import io.correcta.workspace.entities.AssessmentQuestionDraftRevision
 import io.correcta.workspace.models.request.SaveDraftRevisionRequest
 import io.correcta.workspace.models.response.SavedDraftRevisionResponse
@@ -58,7 +59,7 @@ class DraftService(
       AssessmentQuestionDraftRevision(
         workspace = workspace,
         revision = nextRevision,
-        sourceCode = request.sourceCode,
+        sourceCode = request.sourceCode.trimBlankLines(),
         language = request.language,
       ),
     )

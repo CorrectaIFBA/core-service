@@ -11,9 +11,11 @@ object EvaluationMessaging {
 
   const val TRIGGER_EVALUATION_KEY = "evaluation.trigger"
   const val DISPATCH_RUNNER_KEY = "evaluation.dispatch-runner"
+  const val DISPATCH_LLM_GATEWAY_KEY = "evaluation.dispatch-llm-gateway"
 
   const val TRIGGER_EVALUATION_QUEUE = "evaluation-orchestrator.evaluation-trigger"
   const val DISPATCH_RUNNER_QUEUE = "evaluation-runner.evaluation-dispatch-runner"
+  const val DISPATCH_LLM_GATEWAY_QUEUE = "evaluation-llm-gateway.evaluation-dispatch-llm-gateway"
 
   /*
    * Events of every dispatch, published by evaluation-worker and applied here.

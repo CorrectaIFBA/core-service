@@ -151,6 +151,31 @@ class AssessmentQuestionResultService(
       .map { GetAssessmentQuestionResultLogResponse.fromLog(it) }
   }
 
+  /**
+   * Clears the score and comment of every graded question of [studentProfileId], and logs each change as made by
+   * [actorProfileId]. Returns how many grades were cleared. No access checks: callers check the actor is faculty.
+   */
+  @Transactional
+  fun clearStudentGrades(assessmentId: String, studentProfileId: String, actorProfileId: String): Int {
+    val graded = assessmentQuestionResultRepository
+      .findAllByQuestion_Assessment_IdAndStudentProfileId(assessmentId, studentProfileId)
+      .filter { it.score != null || it.comment != null }
+    val now = clock.instant()
+
+    for (result in graded) {
+      result.score = null
+      result.comment = null
+      result.gradedByProfileId = actorProfileId
+      result.gradedAt = now
+
+      assessmentQuestionResultLogRepository.save(
+        GetAssessmentQuestionResultLogResponse.toLogEntry(assessmentQuestionResultRepository.saveAndFlush(result), actorProfileId),
+      )
+    }
+
+    return graded.size
+  }
+
   /** Whether every question of the assessment has a score for [studentProfileId]. No access checks: internal use only. */
   @Transactional(readOnly = true)
   fun isFullyGraded(assessmentId: String, studentProfileId: String): Boolean {

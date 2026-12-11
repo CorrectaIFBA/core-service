@@ -15,6 +15,4 @@ class EvaluationsControllerImpl(
   override fun getEvaluations(pagination: PaginationRequest): PagedResponse<GetEvaluationResponse> = evaluationService.getEvaluations(pagination)
 
   override fun getEvaluation(evaluationId: String): GetEvaluationResponse = evaluationService.getEvaluation(evaluationId)
-
-  override fun createEvaluation(): GetEvaluationResponse = evaluationService.createEvaluation()
 }

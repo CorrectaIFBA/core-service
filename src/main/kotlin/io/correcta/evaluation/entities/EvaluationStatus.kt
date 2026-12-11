@@ -7,4 +7,5 @@ enum class EvaluationStatus {
   COMPLETED,
   FAILED,
   CANCELLED,
+  SKIPPED,
 }

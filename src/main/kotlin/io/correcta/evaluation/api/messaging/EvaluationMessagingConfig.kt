@@ -21,6 +21,7 @@ class EvaluationMessagingConfig {
     listOf(
       Triple(EvaluationMessaging.TRIGGER_EVALUATION_QUEUE, EvaluationMessaging.TRIGGER_EVALUATION_KEY, false),
       Triple(EvaluationMessaging.DISPATCH_RUNNER_QUEUE, EvaluationMessaging.DISPATCH_RUNNER_KEY, false),
+      Triple(EvaluationMessaging.DISPATCH_LLM_GATEWAY_QUEUE, EvaluationMessaging.DISPATCH_LLM_GATEWAY_KEY, false),
       Triple(EvaluationMessaging.EVALUATION_EVENTS_QUEUE, EvaluationMessaging.EVALUATION_EVENTS_KEY, true),
     ).forEach { (name, routingKey, singleActiveConsumer) ->
       val queue = QueueBuilder.durable(name)

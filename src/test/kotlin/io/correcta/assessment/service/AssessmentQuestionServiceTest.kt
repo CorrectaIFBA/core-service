@@ -1,6 +1,7 @@
 package io.correcta.assessment.service
 
 import io.correcta.assessment.entities.AssessmentQuestion
+import io.correcta.assessment.entities.AssessmentQuestionCriterion
 import io.correcta.assessment.entities.AssessmentQuestionResult
 import io.correcta.assessment.entities.AssessmentQuestionResultLog
 import io.correcta.assessment.entities.AssessmentQuestionTestcaseType
@@ -10,6 +11,7 @@ import io.correcta.assessment.entities.ProgrammingLanguage
 import io.correcta.assessment.models.request.CodeDraftRequest
 import io.correcta.assessment.models.request.CreateAssessmentQuestionRequest
 import io.correcta.assessment.models.request.UpdateAssessmentQuestionRequest
+import io.correcta.assessment.repositories.AssessmentQuestionCriterionRepository
 import io.correcta.assessment.repositories.AssessmentQuestionRepository
 import io.correcta.assessment.repositories.AssessmentQuestionResultLogRepository
 import io.correcta.assessment.repositories.AssessmentQuestionResultRepository
@@ -48,14 +50,16 @@ class AssessmentQuestionServiceTest {
 
   private val resultRepository = mock<AssessmentQuestionResultRepository>()
   private val logRepository = mock<AssessmentQuestionResultLogRepository>()
+  private val criterionRepository = mock<AssessmentQuestionCriterionRepository>()
   private val service = AssessmentQuestionService(
     questionRepository,
     accessService,
     sessionRepository,
     testcaseRepository,
-    AssessmentQuestionReader(questionRepository, testcaseRepository),
+    AssessmentQuestionReader(questionRepository, testcaseRepository, criterionRepository),
     resultRepository,
     logRepository,
+    criterionRepository,
   )
 
   private val assessment = assessment()
@@ -126,16 +130,22 @@ class AssessmentQuestionServiceTest {
   }
 
   @Test
-  fun `internal reads return the harness of the language and the chosen test cases`() {
+  fun `internal reads return the harness of the language, the chosen test cases and the criteria`() {
     val public = testcase(question)
     val evaluation = testcase(question, id = "testcase-2", position = 2, type = AssessmentQuestionTestcaseType.EVALUATION)
     whenever(testcaseRepository.findByQuestionIdOrderByPositionAsc(question.id!!)).thenReturn(listOf(public, evaluation))
     whenever(testcaseRepository.findByQuestionIdAndTypeInOrderByPositionAsc(question.id!!, listOf(AssessmentQuestionTestcaseType.EVALUATION)))
       .thenReturn(listOf(evaluation))
+    val criterion = AssessmentQuestionCriterion(id = "criterion-1", question = question, title = "Recursive factorial", description = "Uses recursion", weight = 2.0, createdAt = NOW, updatedAt = NOW)
+    whenever(criterionRepository.findByQuestionIdOrderByCreatedAtAsc(question.id!!)).thenReturn(listOf(criterion))
 
     val all = service.getQuestionView(assessmentId, question.id!!, ProgrammingLanguage.C, null)
     assertEquals("harness", all.harness)
     assertEquals(2, all.testcases.size)
+    assertEquals(listOf("criterion-1"), all.criteria.map { it.id })
+    assertEquals("Recursive factorial", all.criteria.single().title)
+    assertEquals("Uses recursion", all.criteria.single().description)
+    assertEquals(2.0, all.criteria.single().weight)
     assertEquals(2, service.getQuestionView(assessmentId, question.id!!, ProgrammingLanguage.C, emptyList()).testcases.size)
 
     val filtered = service.getQuestionView(assessmentId, question.id!!, ProgrammingLanguage.C, listOf(AssessmentQuestionTestcaseType.EVALUATION))

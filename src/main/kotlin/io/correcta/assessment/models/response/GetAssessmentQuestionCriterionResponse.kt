@@ -6,6 +6,7 @@ import io.correcta.assessment.entities.AssessmentQuestionCriterion
 data class GetAssessmentQuestionCriterionResponse(
   val id: String,
   val questionId: String,
+  val title: String,
   val description: String,
   val weight: Double,
   val createdAt: String,
@@ -18,6 +19,7 @@ data class GetAssessmentQuestionCriterionResponse(
     fun fromCriterion(criterion: AssessmentQuestionCriterion): GetAssessmentQuestionCriterionResponse = GetAssessmentQuestionCriterionResponse(
       id = criterion.id!!,
       questionId = criterion.question.id!!,
+      title = criterion.title,
       description = criterion.description,
       weight = criterion.weight,
       createdAt = criterion.createdAt!!.toString(),

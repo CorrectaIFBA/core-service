@@ -97,6 +97,12 @@ class PreviewEvaluationService(
   }
 
   fun applyEvent(event: EvaluationEvent) {
+    if (event is EvaluationEvent.CriteriaEvaluationEvent) {
+      log.warn("Skipping criteria event #{} of {}: previews have no criteria evaluation.", event.sequenceNumber, event.dispatcherId)
+
+      return
+    }
+
     val preview = findPreviewExecution(event.dispatcherId)
 
     if (preview == null) {
@@ -177,6 +183,8 @@ class PreviewEvaluationService(
       )
 
       is EvaluationEvent.ExecutionCancelled -> preview.copy(status = PreviewExecutionStatus.CANCELLED)
+
+      is EvaluationEvent.CriteriaEvaluationEvent -> error("Criteria events are skipped above.")
     }.copy(lastSequenceNumber = event.sequenceNumber, updatedAt = now)
 
     savePreviewExecution(updated)

@@ -4,6 +4,7 @@ import io.correcta.core.exceptions.InternalServerErrorException
 import io.correcta.core.security.ScopeEvaluatorComponent
 import io.correcta.workspace.controllers.impl.WorkspaceControllerImpl
 import io.correcta.workspace.service.DraftService
+import io.correcta.workspace.service.ReevaluationService
 import io.correcta.workspace.service.SubmissionService
 import io.correcta.workspace.service.WorkspaceEvaluationService
 import io.correcta.workspace.service.WorkspaceService
@@ -20,6 +21,7 @@ class WorkspaceControllerImplTest {
     mock(DraftService::class.java),
     mock(SubmissionService::class.java),
     mock(WorkspaceEvaluationService::class.java),
+    mock(ReevaluationService::class.java),
     scopeEvaluator,
   )
 

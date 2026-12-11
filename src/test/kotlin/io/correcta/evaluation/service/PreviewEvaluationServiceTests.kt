@@ -62,9 +62,11 @@ class PreviewEvaluationServiceTests {
   private val question = AssessmentQuestionView(
     id = "q1",
     assessmentId = "a1",
+    statement = "",
     language = "C",
     harness = "",
     testcases = emptyList(),
+    criteria = emptyList(),
   )
 
   init {

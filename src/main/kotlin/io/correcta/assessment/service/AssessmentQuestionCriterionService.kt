@@ -49,6 +49,7 @@ class AssessmentQuestionCriterionService(
     val criterion = assessmentQuestionCriterionRepository.save(
       AssessmentQuestionCriterion(
         question = question,
+        title = request.title.trim(),
         description = request.description,
         weight = request.weight!!,
       ),
@@ -70,6 +71,7 @@ class AssessmentQuestionCriterionService(
 
     val criterion = assessmentQuestionReader.getCriterionOfQuestion(questionId, criterionId)
 
+    criterion.title = request.title.trim()
     criterion.description = request.description
     criterion.weight = request.weight!!
 

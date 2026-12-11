@@ -3,6 +3,8 @@ package io.correcta.evaluation.messaging.events.models
 import com.fasterxml.jackson.annotation.JsonSubTypes
 import com.fasterxml.jackson.annotation.JsonTypeInfo
 import io.correcta.evaluation.api.messaging.EvaluationType
+import io.correcta.evaluation.entities.CriterionEvidenceType
+import java.math.BigDecimal
 import java.time.Instant
 
 /*
@@ -14,6 +16,10 @@ import java.time.Instant
  *
  * sequenceNumber comes from the runner and starts at 1. Events the worker makes
  * itself (a lost stream) continue the sequence of the last event received.
+ *
+ * The CRITERIA_EVALUATION_* events come from evaluation-criteria-llm-gateway, which keeps the source
+ * copy of them (messaging/event/models). They have their own sequence, also from 1, applied apart
+ * from the runner's (see Evaluation.criteriaLastSequenceNumber).
  */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "type")
 @JsonSubTypes(
@@ -25,6 +31,9 @@ import java.time.Instant
   JsonSubTypes.Type(value = EvaluationEvent.ExecutionCompleted::class, name = "EXECUTION_COMPLETED"),
   JsonSubTypes.Type(value = EvaluationEvent.ExecutionFailed::class, name = "EXECUTION_FAILED"),
   JsonSubTypes.Type(value = EvaluationEvent.ExecutionCancelled::class, name = "EXECUTION_CANCELLED"),
+  JsonSubTypes.Type(value = EvaluationEvent.CriteriaEvaluationStarted::class, name = "CRITERIA_EVALUATION_STARTED"),
+  JsonSubTypes.Type(value = EvaluationEvent.CriteriaEvaluationCompleted::class, name = "CRITERIA_EVALUATION_COMPLETED"),
+  JsonSubTypes.Type(value = EvaluationEvent.CriteriaEvaluationFailed::class, name = "CRITERIA_EVALUATION_FAILED"),
 )
 sealed class EvaluationEvent {
   abstract val dispatcherId: String
@@ -93,4 +102,48 @@ sealed class EvaluationEvent {
     override val sequenceNumber: Long,
     override val occurredAt: Instant,
   ) : EvaluationEvent()
+
+  /** Events of the LLM gateway, for the criteria part of a FINAL evaluation. */
+  sealed class CriteriaEvaluationEvent : EvaluationEvent()
+
+  data class CriteriaEvaluationStarted(
+    override val dispatcherId: String,
+    override val dispatchingType: EvaluationType,
+    override val sequenceNumber: Long,
+    override val occurredAt: Instant,
+  ) : CriteriaEvaluationEvent()
+
+  data class CriteriaEvaluationCompleted(
+    override val dispatcherId: String,
+    override val dispatchingType: EvaluationType,
+    override val sequenceNumber: Long,
+    override val occurredAt: Instant,
+    val results: List<CriterionEvaluationResult>,
+  ) : CriteriaEvaluationEvent()
+
+  data class CriteriaEvaluationFailed(
+    override val dispatcherId: String,
+    override val dispatchingType: EvaluationType,
+    override val sequenceNumber: Long,
+    override val occurredAt: Instant,
+    val errorMessage: String,
+  ) : CriteriaEvaluationEvent()
 }
+
+/** Rating of one criterion, as the LLM gateway sends it. Maps to [io.correcta.evaluation.entities.CriterionResult]. */
+data class CriterionEvaluationResult(
+  val criterionId: String,
+  /** From 0.00 (criterion not met) to 1.00 (fully met). */
+  val rating: BigDecimal,
+  val evidences: List<CriterionEvaluationEvidence>,
+)
+
+/** One piece of evidence for a rating. Maps to [io.correcta.evaluation.entities.CriterionEvidence]. */
+data class CriterionEvaluationEvidence(
+  val type: CriterionEvidenceType,
+  /** Effect of the evidence on the rating, from -1.00 to 1.00. */
+  val impact: BigDecimal,
+  val comment: String,
+  /** Gateway text, parsed with [io.correcta.evaluation.entities.SourcePosition.parse]. */
+  val positions: List<String>,
+)

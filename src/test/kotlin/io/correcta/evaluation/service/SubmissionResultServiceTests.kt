@@ -57,6 +57,8 @@ class SubmissionResultServiceTests {
     studentProfileId = studentProfileId,
     revision = revision,
     status = status,
+    testCaseEvaluationStatus = status,
+    criteriaEvaluationStatus = EvaluationStatus.SKIPPED,
     createdAt = now,
     updatedAt = now,
   ).also { evaluation ->

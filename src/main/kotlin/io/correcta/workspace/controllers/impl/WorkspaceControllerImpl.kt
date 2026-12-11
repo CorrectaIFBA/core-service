@@ -3,10 +3,13 @@ package io.correcta.workspace.controllers.impl
 import io.correcta.core.exceptions.InternalServerErrorException
 import io.correcta.core.security.ScopeEvaluatorComponent
 import io.correcta.workspace.controllers.WorkspaceController
+import io.correcta.workspace.models.request.ReevaluateSubmissionRequest
 import io.correcta.workspace.models.request.SaveDraftRevisionRequest
 import io.correcta.workspace.models.response.GetWorkspaceResponse
+import io.correcta.workspace.models.response.ReevaluateSubmissionResponse
 import io.correcta.workspace.models.response.SavedDraftRevisionResponse
 import io.correcta.workspace.service.DraftService
+import io.correcta.workspace.service.ReevaluationService
 import io.correcta.workspace.service.SubmissionService
 import io.correcta.workspace.service.WorkspaceEvaluationService
 import io.correcta.workspace.service.WorkspaceService
@@ -23,6 +26,7 @@ class WorkspaceControllerImpl(
   val draftService: DraftService,
   val submissionService: SubmissionService,
   val workspaceEvaluationService: WorkspaceEvaluationService,
+  val reevaluationService: ReevaluationService,
   val scopeEvaluator: ScopeEvaluatorComponent,
 ) : WorkspaceController {
 
@@ -54,6 +58,8 @@ class WorkspaceControllerImpl(
 
     return ResponseEntity.ok().body(submissionService.getSubmittedWorkspacesForAssessment(profileId(), assessmentId, targetProfileId))
   }
+
+  override fun reevaluateSubmission(assessmentId: String, request: ReevaluateSubmissionRequest): ReevaluateSubmissionResponse = reevaluationService.reevaluate(profileId(), assessmentId, request.profileId, request.parts, request.clearGrades)
 
   private fun profileId(): String {
     val profile = scopeEvaluator.currentProfile()

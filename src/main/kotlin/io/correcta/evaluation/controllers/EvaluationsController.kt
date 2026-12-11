@@ -73,24 +73,4 @@ interface EvaluationsController {
   @GetMapping("/{evaluationId}")
   @IsLoggedUser
   fun getEvaluation(@PathVariable evaluationId: String): GetEvaluationResponse
-
-  @Operation(
-    summary = "Create evaluation",
-    description = "Creates an evaluation.",
-    security = [SecurityRequirement(name = "bearerAuth")],
-  )
-  @ApiResponses(
-    value = [
-      ApiResponse(responseCode = "201", description = "Evaluation successfully created."),
-      ApiResponse(
-        responseCode = "401",
-        description = "Authentication is required.",
-        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
-      ),
-    ],
-  )
-  @PostMapping
-  @ResponseStatus(HttpStatus.CREATED)
-  @IsLoggedUser
-  fun createEvaluation(): GetEvaluationResponse
 }

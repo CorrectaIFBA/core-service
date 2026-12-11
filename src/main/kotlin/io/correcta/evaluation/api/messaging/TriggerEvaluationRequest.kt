@@ -41,4 +41,7 @@ data class TriggerEvaluationRequest(
   @field:Schema(description = "Profile id of the student.")
   @field:NotBlank(message = "The profile id is required")
   val studentProfileId: String,
+
+  @field:Schema(description = "FINAL only. The parts to run again on the submission's existing evaluation; null for its first evaluation.")
+  val reevaluatedParts: Set<EvaluationPart>? = null,
 )
