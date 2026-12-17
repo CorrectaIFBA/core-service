@@ -24,7 +24,7 @@ class ModuleFlywayConfig {
   fun moduleFlywayMigrations(
     dataSource: DataSource,
     @Value("\${spring.flyway.baseline-on-migrate:true}") baselineOnMigrate: Boolean,
-    @Value("\${spring.flyway.baseline-version:0}") baselineVersion: String,
+    @Value("\${spring.flyway.baseline-version:1}") baselineVersion: String,
   ): ModuleFlywayMigrations = ModuleFlywayMigrations(
     MODULE_SCHEMAS.map { schema ->
       Flyway.configure()
@@ -45,10 +45,7 @@ class ModuleFlywayConfig {
   }
 
   companion object {
-    /**
-     * Schemas, in migration order. `core` comes first: the assessment, workspace and evaluation migrations move their
-     * outbox rows into `core.outbox_messages`.
-     */
+    /** Schemas, in migration order. */
     val MODULE_SCHEMAS = listOf("core", "identity", "cohort", "assessment", "workspace", "evaluation")
 
     /** Makes the `EntityManagerFactory` wait for [ModuleFlywayMigrations]. */

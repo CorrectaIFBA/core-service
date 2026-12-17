@@ -1,99 +1,124 @@
--- Schema of every entity as of the move to Flyway (core-service).
---
--- identity-service had no Flyway: Hibernate's ddl-auto=update built its tables, and
--- db/postgresql/schema.sql fixed legacy columns on every startup (now V2).
--- Every statement is guarded: a fresh schema gets the full schema, an existing one
--- only what it lacks. Flyway baselines existing schemas at version 0, so this script
--- runs on both. Constraint names are the ones Hibernate generated.
+-- Schema of the identity module (core-service).
+-- Flyway runs it with search_path set to the module schema, so names are unqualified.
 
-CREATE TABLE IF NOT EXISTS persons (
-    id              VARCHAR(255)                NOT NULL,
-    active          BOOLEAN                     NOT NULL,
-    created_at      TIMESTAMP(6) WITH TIME ZONE NOT NULL,
-    updated_at      TIMESTAMP(6) WITH TIME ZONE NOT NULL,
-    document_number VARCHAR(255)                NOT NULL,
-    legal_name      VARCHAR(255)                NOT NULL,
-    social_name     VARCHAR(255),
-    CONSTRAINT persons_pkey PRIMARY KEY (id)
+CREATE TABLE account_activations (
+    id character varying(255) NOT NULL,
+    consumed_at timestamp(6) with time zone,
+    created_at timestamp(6) with time zone NOT NULL,
+    expires_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    account_credential_id character varying(255) NOT NULL,
+    token_hash character varying(255) NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS institutional_profiles (
-    id         VARCHAR(255)                NOT NULL,
-    active     BOOLEAN                     NOT NULL,
-    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL,
-    updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL,
-    state      VARCHAR(20)                 NOT NULL,
-    type       VARCHAR(20)                 NOT NULL,
-    email      VARCHAR(255)                NOT NULL,
-    person_id  VARCHAR(255)                NOT NULL,
-    CONSTRAINT institutional_profiles_pkey PRIMARY KEY (id),
+CREATE TABLE account_credentials (
+    id character varying(255) NOT NULL,
+    active boolean NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    institutional_profile_id character varying(255) NOT NULL,
+    login character varying(255) NOT NULL,
+    password character varying(255)
+);
+
+CREATE TABLE account_refresh_tokens (
+    id character varying(255) NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    expires_at timestamp(6) with time zone,
+    revoked_at timestamp(6) with time zone,
+    used_at timestamp(6) with time zone,
+    account_session_id character varying(255) NOT NULL,
+    replaced_by_id character varying(255),
+    token_hash character varying(255) NOT NULL
+);
+
+CREATE TABLE account_sessions (
+    id character varying(255) NOT NULL,
+    country_code character varying(2),
+    created_at timestamp(6) with time zone NOT NULL,
+    expires_at timestamp(6) with time zone NOT NULL,
+    last_seen_at timestamp(6) with time zone,
+    revoked_at timestamp(6) with time zone,
+    updated_at timestamp(6) with time zone NOT NULL,
+    ip_address character varying(45),
+    device_type character varying(50),
+    browser character varying(100),
+    city character varying(100),
+    operating_system character varying(100),
+    region character varying(100),
+    device_name character varying(150),
+    user_agent character varying(1024),
+    account_credential_id character varying(255) NOT NULL,
+    revocation_reason character varying(255)
+);
+
+CREATE TABLE institutional_profiles (
+    id character varying(255) NOT NULL,
+    active boolean NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    state character varying(20) NOT NULL,
+    type character varying(20) NOT NULL,
+    email character varying(255) NOT NULL,
+    person_id character varying(255) NOT NULL,
     CONSTRAINT institutional_profiles_state_check CHECK (state IN ('PENDING', 'ACTIVE', 'INACTIVE')),
-    CONSTRAINT institutional_profiles_type_check CHECK (type IN ('FACULTY', 'STUDENT', 'STAFF')),
-    CONSTRAINT fksbgabdsesjhk5da1m3asf5h6m FOREIGN KEY (person_id) REFERENCES persons (id)
+    CONSTRAINT institutional_profiles_type_check CHECK (type IN ('FACULTY', 'STUDENT', 'STAFF'))
 );
 
-CREATE TABLE IF NOT EXISTS account_credentials (
-    id                       VARCHAR(255)                NOT NULL,
-    active                   BOOLEAN                     NOT NULL,
-    created_at               TIMESTAMP(6) WITH TIME ZONE NOT NULL,
-    updated_at               TIMESTAMP(6) WITH TIME ZONE NOT NULL,
-    institutional_profile_id VARCHAR(255)                NOT NULL,
-    login                    VARCHAR(255)                NOT NULL,
-    password                 VARCHAR(255),
-    CONSTRAINT account_credentials_pkey PRIMARY KEY (id),
-    CONSTRAINT account_credentials_institutional_profile_id_key UNIQUE (institutional_profile_id),
-    CONSTRAINT fkq1kgdym81lq5ouw626pq54uls FOREIGN KEY (institutional_profile_id) REFERENCES institutional_profiles (id)
+CREATE TABLE persons (
+    id character varying(255) NOT NULL,
+    active boolean NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    document_number character varying(255) NOT NULL,
+    legal_name character varying(255) NOT NULL,
+    social_name character varying(255)
 );
 
-CREATE TABLE IF NOT EXISTS account_activations (
-    id                    VARCHAR(255)                NOT NULL,
-    consumed_at           TIMESTAMP(6) WITH TIME ZONE,
-    created_at            TIMESTAMP(6) WITH TIME ZONE NOT NULL,
-    expires_at            TIMESTAMP(6) WITH TIME ZONE NOT NULL,
-    updated_at            TIMESTAMP(6) WITH TIME ZONE NOT NULL,
-    account_credential_id VARCHAR(255)                NOT NULL,
-    token_hash            VARCHAR(255)                NOT NULL,
-    CONSTRAINT account_activations_pkey PRIMARY KEY (id),
-    CONSTRAINT fkbbx5xy7nrc6kcyefa5254c1dr FOREIGN KEY (account_credential_id) REFERENCES account_credentials (id)
-);
+ALTER TABLE account_activations
+    ADD CONSTRAINT account_activations_pkey PRIMARY KEY (id);
 
-CREATE TABLE IF NOT EXISTS account_sessions (
-    id                    VARCHAR(255)                NOT NULL,
-    country_code          VARCHAR(2),
-    created_at            TIMESTAMP(6) WITH TIME ZONE NOT NULL,
-    expires_at            TIMESTAMP(6) WITH TIME ZONE NOT NULL,
-    last_seen_at          TIMESTAMP(6) WITH TIME ZONE,
-    revoked_at            TIMESTAMP(6) WITH TIME ZONE,
-    updated_at            TIMESTAMP(6) WITH TIME ZONE NOT NULL,
-    ip_address            VARCHAR(45),
-    device_type           VARCHAR(50),
-    browser               VARCHAR(100),
-    city                  VARCHAR(100),
-    operating_system      VARCHAR(100),
-    region                VARCHAR(100),
-    device_name           VARCHAR(150),
-    user_agent            VARCHAR(1024),
-    account_credential_id VARCHAR(255)                NOT NULL,
-    revocation_reason     VARCHAR(255),
-    CONSTRAINT account_sessions_pkey PRIMARY KEY (id),
-    CONSTRAINT fkun5c4isw2th7ben2lu7iey22 FOREIGN KEY (account_credential_id) REFERENCES account_credentials (id)
-);
+ALTER TABLE account_credentials
+    ADD CONSTRAINT account_credentials_institutional_profile_id_key UNIQUE (institutional_profile_id);
 
-CREATE INDEX IF NOT EXISTS idx_account_session_credential ON account_sessions (account_credential_id);
-CREATE INDEX IF NOT EXISTS idx_account_session_expires_at ON account_sessions (expires_at);
-CREATE INDEX IF NOT EXISTS idx_account_session_revoked_at ON account_sessions (revoked_at);
+ALTER TABLE account_credentials
+    ADD CONSTRAINT account_credentials_pkey PRIMARY KEY (id);
 
-CREATE TABLE IF NOT EXISTS account_refresh_tokens (
-    id                 VARCHAR(255)                NOT NULL,
-    created_at         TIMESTAMP(6) WITH TIME ZONE NOT NULL,
-    expires_at         TIMESTAMP(6) WITH TIME ZONE,
-    revoked_at         TIMESTAMP(6) WITH TIME ZONE,
-    used_at            TIMESTAMP(6) WITH TIME ZONE,
-    account_session_id VARCHAR(255)                NOT NULL,
-    replaced_by_id     VARCHAR(255),
-    token_hash         VARCHAR(255)                NOT NULL,
-    CONSTRAINT account_refresh_tokens_pkey PRIMARY KEY (id),
-    CONSTRAINT account_refresh_tokens_replaced_by_id_key UNIQUE (replaced_by_id),
-    CONSTRAINT fk45av8i0aocu7ou5e8qbhbnutu FOREIGN KEY (account_session_id) REFERENCES account_sessions (id),
-    CONSTRAINT fkm7p40x2b39iws1wxgoqvlp6om FOREIGN KEY (replaced_by_id) REFERENCES account_refresh_tokens (id)
-);
+ALTER TABLE account_refresh_tokens
+    ADD CONSTRAINT account_refresh_tokens_pkey PRIMARY KEY (id);
+
+ALTER TABLE account_refresh_tokens
+    ADD CONSTRAINT account_refresh_tokens_replaced_by_id_key UNIQUE (replaced_by_id);
+
+ALTER TABLE account_sessions
+    ADD CONSTRAINT account_sessions_pkey PRIMARY KEY (id);
+
+ALTER TABLE institutional_profiles
+    ADD CONSTRAINT institutional_profiles_pkey PRIMARY KEY (id);
+
+ALTER TABLE persons
+    ADD CONSTRAINT persons_pkey PRIMARY KEY (id);
+
+CREATE INDEX idx_account_session_credential ON account_sessions USING btree (account_credential_id);
+
+CREATE INDEX idx_account_session_expires_at ON account_sessions USING btree (expires_at);
+
+CREATE INDEX idx_account_session_revoked_at ON account_sessions USING btree (revoked_at);
+
+ALTER TABLE account_refresh_tokens
+    ADD CONSTRAINT fk45av8i0aocu7ou5e8qbhbnutu FOREIGN KEY (account_session_id) REFERENCES account_sessions(id);
+
+ALTER TABLE account_activations
+    ADD CONSTRAINT fkbbx5xy7nrc6kcyefa5254c1dr FOREIGN KEY (account_credential_id) REFERENCES account_credentials(id);
+
+ALTER TABLE account_refresh_tokens
+    ADD CONSTRAINT fkm7p40x2b39iws1wxgoqvlp6om FOREIGN KEY (replaced_by_id) REFERENCES account_refresh_tokens(id);
+
+ALTER TABLE account_credentials
+    ADD CONSTRAINT fkq1kgdym81lq5ouw626pq54uls FOREIGN KEY (institutional_profile_id) REFERENCES institutional_profiles(id);
+
+ALTER TABLE institutional_profiles
+    ADD CONSTRAINT fksbgabdsesjhk5da1m3asf5h6m FOREIGN KEY (person_id) REFERENCES persons(id);
+
+ALTER TABLE account_sessions
+    ADD CONSTRAINT fkun5c4isw2th7ben2lu7iey22 FOREIGN KEY (account_credential_id) REFERENCES account_credentials(id);

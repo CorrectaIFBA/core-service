@@ -1,5 +1,4 @@
--- Outbox shared by every module (core-service). Replaces the outbox_messages tables of the assessment,
--- workspace and evaluation schemas, which move their rows here and drop their table.
+-- Outbox shared by every module (core-service).
 --
 -- Messages for RabbitMQ, written in the same transaction as the change they
 -- announce and published afterwards by the outbox relay (at least once).
