@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IMAGE: docker.correcta.staily.dev/correcta/core-service
+  IMAGE: docker.correcta.live/correcta/core-service
 
 jobs:
   build-and-publish:
