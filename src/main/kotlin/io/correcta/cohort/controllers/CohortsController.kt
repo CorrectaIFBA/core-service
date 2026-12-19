@@ -1,6 +1,7 @@
 package io.correcta.cohort.controllers
 
 import io.correcta.cohort.models.request.ChangeCohortStatusRequest
+import io.correcta.cohort.models.request.CloneCohortRequest
 import io.correcta.cohort.models.request.CohortFilterRequest
 import io.correcta.cohort.models.request.CreateCohortRequest
 import io.correcta.cohort.models.request.UpdateCohortRequest
@@ -146,6 +147,45 @@ interface CohortsController {
   @IsLoggedUser
   @IsProfileType("FACULTY")
   fun createCohort(@Valid @RequestBody body: CreateCohortRequest): GetCohortResponse
+
+  @Operation(
+    summary = "Clone cohort",
+    description = "Starts a DRAFT cohort from an existing one. The caller owns the new cohort, which gets a copy of every " +
+      "assessment with its questions, test cases and criteria. The copied assessments are drafts with no due date. " +
+      "Members, invitations, sessions and submissions stay in the original. Any faculty member of the original can " +
+      "clone it, not only its owner.",
+    security = [SecurityRequirement(name = "bearerAuth")],
+  )
+  @ApiResponses(
+    value = [
+      ApiResponse(responseCode = "201", description = "Cohort successfully cloned."),
+      ApiResponse(
+        responseCode = "400",
+        description = "Invalid request payload or reserved slug.",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ValidationErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "401",
+        description = "Authentication is required.",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "403",
+        description = "The caller does not teach in the original cohort.",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "404",
+        description = "Cohort not found.",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+    ],
+  )
+  @PostMapping("/{cohortId}/clone")
+  @ResponseStatus(HttpStatus.CREATED)
+  @IsLoggedUser
+  @IsProfileType("FACULTY")
+  fun cloneCohort(@PathVariable cohortId: String, @Valid @RequestBody body: CloneCohortRequest): GetCohortResponse
 
   @Operation(
     summary = "Update cohort metadata",

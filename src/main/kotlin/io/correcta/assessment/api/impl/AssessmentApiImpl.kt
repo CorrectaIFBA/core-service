@@ -7,6 +7,7 @@ import io.correcta.assessment.api.AssessmentView
 import io.correcta.assessment.api.SessionSubmissionStatusView
 import io.correcta.assessment.entities.AssessmentQuestionTestcaseType
 import io.correcta.assessment.entities.ProgrammingLanguage
+import io.correcta.assessment.service.AssessmentCloneService
 import io.correcta.assessment.service.AssessmentQuestionResultService
 import io.correcta.assessment.service.AssessmentQuestionService
 import io.correcta.assessment.service.AssessmentService
@@ -21,6 +22,7 @@ class AssessmentApiImpl(
   private val assessmentSessionService: AssessmentSessionService,
   private val assessmentQuestionService: AssessmentQuestionService,
   private val assessmentQuestionResultService: AssessmentQuestionResultService,
+  private val assessmentCloneService: AssessmentCloneService,
 ) : AssessmentApi {
 
   override fun findAssessment(assessmentId: String): AssessmentView? = assessmentService.findAssessmentView(assessmentId)
@@ -45,5 +47,9 @@ class AssessmentApiImpl(
 
   override fun clearStudentGrades(assessmentId: String, studentProfileId: String, actorProfileId: String) {
     assessmentQuestionResultService.clearStudentGrades(assessmentId, studentProfileId, actorProfileId)
+  }
+
+  override fun cloneCohortAssessments(sourceCohortId: String, targetCohortId: String, ownerProfileId: String) {
+    assessmentCloneService.cloneCohortAssessments(sourceCohortId, targetCohortId, ownerProfileId)
   }
 }

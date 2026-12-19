@@ -31,4 +31,11 @@ interface AssessmentApi {
    * caller checks that the actor is faculty of the assessment's cohort.
    */
   fun clearStudentGrades(assessmentId: String, studentProfileId: String, actorProfileId: String)
+
+  /**
+   * Copies every assessment of [sourceCohortId] into [targetCohortId], with its rules, questions, starting code, test
+   * cases and criteria, and gives the copies to [ownerProfileId]. Each copy starts as a draft with no due date. Sessions
+   * and grades stay with the original. No access checks: the cohort module decides who may clone.
+   */
+  fun cloneCohortAssessments(sourceCohortId: String, targetCohortId: String, ownerProfileId: String)
 }

@@ -1,10 +1,12 @@
 package io.correcta.cohort.service
 
+import io.correcta.assessment.api.AssessmentApi
 import io.correcta.cohort.entities.Cohort
 import io.correcta.cohort.entities.CohortMembership
 import io.correcta.cohort.entities.CohortRole
 import io.correcta.cohort.entities.CohortState
 import io.correcta.cohort.models.request.ChangeCohortStatusRequest
+import io.correcta.cohort.models.request.CloneCohortRequest
 import io.correcta.cohort.models.request.CohortFilterRequest
 import io.correcta.cohort.models.request.CreateCohortRequest
 import io.correcta.cohort.models.request.UpdateCohortRequest
@@ -14,6 +16,7 @@ import io.correcta.cohort.repositories.CohortRepository
 import io.correcta.cohort.repositories.specifications.CohortSpecifications
 import io.correcta.core.exceptions.BadRequestException
 import io.correcta.core.exceptions.ConflictException
+import io.correcta.core.exceptions.ForbiddenException
 import io.correcta.core.exceptions.NotFoundException
 import io.correcta.core.pagination.PagedResponse
 import io.correcta.core.pagination.PaginationExt.toPageRequest
@@ -34,6 +37,7 @@ class CohortService(
   val cohortMembershipRepository: CohortMembershipRepository,
   val cohortAccessService: CohortAccessService,
   val scopeEvaluator: ScopeEvaluatorComponent,
+  val assessmentApi: AssessmentApi,
 ) {
 
   private val secureRandom = SecureRandom()
@@ -86,22 +90,26 @@ class CohortService(
       throw BadRequestException("Turmas só podem ser criadas com o status DRAFT.")
     }
 
-    val name = request.name.trim()
-    val slug = request.slug?.also { ensureSlugAllowed(it) } ?: generateSlug(name)
+    return GetCohortResponse.fromCohort(saveNewCohort(profileId, request.name, request.slug, request.description))
+  }
 
-    val cohort = cohortRepository.save(
-      Cohort(
-        ownerProfileId = profileId,
-        slug = slug,
-        publicCode = generatePublicCode(),
-        title = name,
-        description = request.description?.trim(),
-      ),
-    )
+  /**
+   * Starts a DRAFT cohort from [cohortId], owned by the caller, with a copy of each of its assessments. Members,
+   * invitations, sessions and submissions stay in the original. Any current faculty member of the original can do this.
+   */
+  @Transactional
+  fun cloneCohort(cohortId: String, request: CloneCohortRequest): GetCohortResponse {
+    val profileId = scopeEvaluator.authenticatedProfile().profileId
+    val source = cohortAccessService.findVisibleCohort(cohortId)
+    val membership = cohortMembershipRepository.findByCohortIdAndProfileIdAndLeftAtIsNull(cohortId, profileId)
 
-    cohortMembershipRepository.save(
-      CohortMembership(cohort = cohort, profileId = profileId, role = CohortRole.FACULTY),
-    )
+    if (source.ownerProfileId != profileId && membership?.role != CohortRole.FACULTY) {
+      throw ForbiddenException("Você precisa ser docente desta turma para cloná-la.")
+    }
+
+    val cohort = saveNewCohort(profileId, request.name, request.slug, request.description)
+
+    assessmentApi.cloneCohortAssessments(source.id!!, cohort.id!!, profileId)
 
     return GetCohortResponse.fromCohort(cohort)
   }
@@ -150,6 +158,26 @@ class CohortService(
 
     cohortMembershipRepository.deleteByCohortId(cohortId)
     cohortRepository.delete(cohort)
+  }
+
+  private fun saveNewCohort(ownerProfileId: String, name: String, slug: String?, description: String?): Cohort {
+    val title = name.trim()
+
+    val cohort = cohortRepository.save(
+      Cohort(
+        ownerProfileId = ownerProfileId,
+        slug = slug?.also { ensureSlugAllowed(it) } ?: generateSlug(title),
+        publicCode = generatePublicCode(),
+        title = title,
+        description = description?.trim(),
+      ),
+    )
+
+    cohortMembershipRepository.save(
+      CohortMembership(cohort = cohort, profileId = ownerProfileId, role = CohortRole.FACULTY),
+    )
+
+    return cohort
   }
 
   private fun ensureSlugAllowed(slug: String) {

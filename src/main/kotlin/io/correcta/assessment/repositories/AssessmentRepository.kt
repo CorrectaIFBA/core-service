@@ -12,6 +12,8 @@ interface AssessmentRepository :
   JpaSpecificationExecutor<Assessment> {
   fun findByCohortIdAndSlug(cohortId: String, slug: String): Assessment?
 
+  fun findByCohortIdOrderByCreatedAtAsc(cohortId: String): List<Assessment>
+
   fun existsByCohortIdAndSlug(cohortId: String, slug: String): Boolean
 
   fun existsByCohortIdAndSlugAndIdNot(cohortId: String, slug: String, id: String): Boolean

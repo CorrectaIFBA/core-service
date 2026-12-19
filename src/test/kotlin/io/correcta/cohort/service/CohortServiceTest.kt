@@ -1,10 +1,12 @@
 package io.correcta.cohort.service
 
+import io.correcta.assessment.api.AssessmentApi
 import io.correcta.cohort.entities.Cohort
 import io.correcta.cohort.entities.CohortMembership
 import io.correcta.cohort.entities.CohortRole
 import io.correcta.cohort.entities.CohortState
 import io.correcta.cohort.models.request.ChangeCohortStatusRequest
+import io.correcta.cohort.models.request.CloneCohortRequest
 import io.correcta.cohort.models.request.CohortFilterRequest
 import io.correcta.cohort.models.request.CreateCohortRequest
 import io.correcta.cohort.models.request.UpdateCohortRequest
@@ -13,6 +15,7 @@ import io.correcta.cohort.repositories.CohortRepository
 import io.correcta.cohort.support.Fixtures
 import io.correcta.core.exceptions.BadRequestException
 import io.correcta.core.exceptions.ConflictException
+import io.correcta.core.exceptions.ForbiddenException
 import io.correcta.core.exceptions.NotFoundException
 import io.correcta.core.pagination.PaginationRequest
 import io.correcta.core.security.ScopeEvaluatorComponent
@@ -23,6 +26,7 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
@@ -39,7 +43,8 @@ class CohortServiceTest {
   private val cohortMembershipRepository = mock<CohortMembershipRepository>()
   private val cohortAccessService = mock<CohortAccessService>()
   private val scopeEvaluator = mock<ScopeEvaluatorComponent>()
-  private val service = CohortService(cohortRepository, cohortMembershipRepository, cohortAccessService, scopeEvaluator)
+  private val assessmentApi = mock<AssessmentApi>()
+  private val service = CohortService(cohortRepository, cohortMembershipRepository, cohortAccessService, scopeEvaluator, assessmentApi)
 
   @BeforeEach
   fun setUp() {
@@ -186,5 +191,40 @@ class CohortServiceTest {
     cohort.state = CohortState.ACTIVE
     assertThrows<ConflictException> { service.deleteCohort("cohort-1") }
     verify(cohortRepository, times(1)).delete(any<Cohort>())
+  }
+
+  @Test
+  fun `clones a cohort as a draft owned by a faculty member, without its members`() {
+    val source = Fixtures.cohort(id = "source-1", ownerProfileId = "other-owner")
+    whenever(cohortAccessService.findVisibleCohort("source-1")).doReturn(source)
+    whenever(cohortMembershipRepository.findByCohortIdAndProfileIdAndLeftAtIsNull("source-1", "owner"))
+      .doReturn(Fixtures.membership(cohort = source, profileId = "owner", role = CohortRole.FACULTY))
+    whenever(cohortRepository.existsByPublicCode(any())).doReturn(false)
+
+    val response = service.cloneCohort("source-1", CloneCohortRequest(name = "  Turma 2027  "))
+
+    assertEquals("cohort-1", response.id)
+    assertEquals("Turma 2027", response.name)
+    assertEquals("turma-2027", response.slug)
+    assertEquals(CohortState.DRAFT, response.status)
+    assertEquals("owner", response.ownerProfileId)
+
+    val captor = argumentCaptor<CohortMembership>()
+    verify(cohortMembershipRepository).save(captor.capture())
+    assertEquals("owner", captor.firstValue.profileId)
+    assertEquals(CohortRole.FACULTY, captor.firstValue.role)
+    verify(assessmentApi).cloneCohortAssessments("source-1", "cohort-1", "owner")
+  }
+
+  @Test
+  fun `rejects cloning by members who are not faculty`() {
+    val source = Fixtures.cohort(id = "source-1", ownerProfileId = "other-owner")
+    whenever(cohortAccessService.findVisibleCohort("source-1")).doReturn(source)
+    whenever(cohortMembershipRepository.findByCohortIdAndProfileIdAndLeftAtIsNull("source-1", "owner"))
+      .doReturn(Fixtures.membership(cohort = source, profileId = "owner", role = CohortRole.STUDENT))
+
+    assertThrows<ForbiddenException> { service.cloneCohort("source-1", CloneCohortRequest(name = "Copia")) }
+    verify(cohortRepository, never()).save(any<Cohort>())
+    verify(assessmentApi, never()).cloneCohortAssessments(any(), any(), any())
   }
 }

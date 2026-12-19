@@ -2,6 +2,7 @@ package io.correcta.cohort.controllers.impl
 
 import io.correcta.cohort.controllers.CohortsController
 import io.correcta.cohort.models.request.ChangeCohortStatusRequest
+import io.correcta.cohort.models.request.CloneCohortRequest
 import io.correcta.cohort.models.request.CohortFilterRequest
 import io.correcta.cohort.models.request.CreateCohortRequest
 import io.correcta.cohort.models.request.UpdateCohortRequest
@@ -24,6 +25,8 @@ class CohortsControllerImpl(
   override fun getCohortByPublicCode(publicCode: String): GetCohortResponse = cohortService.getCohortByPublicCode(publicCode)
 
   override fun createCohort(body: CreateCohortRequest): GetCohortResponse = cohortService.createCohort(body)
+
+  override fun cloneCohort(cohortId: String, body: CloneCohortRequest): GetCohortResponse = cohortService.cloneCohort(cohortId, body)
 
   override fun updateCohort(cohortId: String, body: UpdateCohortRequest): GetCohortResponse = cohortService.updateCohort(cohortId, body)
 
