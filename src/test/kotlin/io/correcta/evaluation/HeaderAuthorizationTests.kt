@@ -20,6 +20,6 @@ class HeaderAuthorizationTests(
   fun `rejects requests without identity headers`() {
     mockMvc.get("/evaluations").andExpect { status { isUnauthorized() } }
     mockMvc.get("/evaluations/any").andExpect { status { isUnauthorized() } }
-    mockMvc.post("/evaluations").andExpect { status { isUnauthorized() } }
+    mockMvc.post("/previews/any/cancel").andExpect { status { isUnauthorized() } }
   }
 }
