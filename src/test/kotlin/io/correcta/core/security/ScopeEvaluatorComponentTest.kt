@@ -16,7 +16,7 @@ import kotlin.test.assertTrue
 class ScopeEvaluatorComponentTest {
 
   private val evaluator = ScopeEvaluatorComponent()
-  private val student = ProfilePrincipal("p1", "person-1", "STUDENT", "login", "a@b.c")
+  private val student = ProfilePrincipal("p1", "STUDENT")
 
   @AfterEach
   fun clear() = SecurityContextHolder.clearContext()
@@ -63,11 +63,8 @@ class ScopeEvaluatorComponentTest {
   }
 
   @Test
-  fun `only JWT principals have a session`() {
-    val gateway = ProfilePrincipal("p1")
-
-    assertEquals(listOf<Any?>(null, null, null, null, null), listOf(gateway.personId, gateway.profileType, gateway.login, gateway.email, gateway.sessionId))
-    assertThrows<IllegalStateException> { gateway.requireSessionId() }
+  fun `the session id is required only when asked for`() {
+    assertThrows<IllegalStateException> { ProfilePrincipal("p1").requireSessionId() }
     assertEquals("s1", ProfilePrincipal("p1", sessionId = "s1").requireSessionId())
   }
 }

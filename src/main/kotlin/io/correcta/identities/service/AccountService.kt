@@ -49,7 +49,7 @@ class AccountService(
     val session = accountSessionRepository.findById(principal.requireSessionId()).orElse(null)
       ?: throw InternalServerErrorException("Sessão não encontrada para esta solicitação. Por favor, contate a gerência de registros acadêmicos.")
 
-    // The local proxy and forward auth resolve identity through this endpoint, so revoked sessions must fail here.
+    // The session may end between the authentication and this read.
     if (!session.active) {
       throw UnauthorizedException("A sessão foi encerrada. Por favor, faça login novamente.")
     }

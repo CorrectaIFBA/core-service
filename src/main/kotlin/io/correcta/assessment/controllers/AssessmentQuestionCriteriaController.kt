@@ -11,7 +11,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.*
 
 /** Criteria of a question. Only faculty of the cohort see and manage them. */
-@RequestMapping("/api/v1/assessments/{assessmentId}/questions/{questionId}/criteria")
+@RequestMapping("/assessments/{assessmentId}/questions/{questionId}/criteria")
 @Tag(name = "Assessment Question Criteria", description = "Requirements the LLM evaluation checks a question's answers against.")
 interface AssessmentQuestionCriteriaController {
 

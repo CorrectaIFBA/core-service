@@ -14,13 +14,13 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestMapping
 
 /** Endpoints for invitations addressed to the caller. Endpoint details are in the OpenAPI annotations. */
-@RequestMapping("/api/v1/cohort-invitations")
+@RequestMapping("/cohort-invitations")
 @Tag(name = "My cohort invitations", description = "Invitations addressed to the authenticated profile.")
 interface MyCohortInvitationsController {
 
   @Operation(
     summary = "List my pending invitations",
-    description = "Returns the pending, unexpired invitations of the authenticated profile to active cohorts, newest first. Accept one with POST /api/v1/cohorts/{cohortId}/invitations/accept.",
+    description = "Returns the pending, unexpired invitations of the authenticated profile to active cohorts, newest first. Accept one with POST /cohorts/{cohortId}/invitations/accept.",
     security = [SecurityRequirement(name = "bearerAuth")],
   )
   @ApiResponses(

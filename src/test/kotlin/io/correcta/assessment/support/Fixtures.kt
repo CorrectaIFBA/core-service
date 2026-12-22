@@ -29,7 +29,7 @@ object Fixtures {
     cohortId: String = "cohort-1",
   ) = CohortMembershipView(cohortId, status, profileId, role)
 
-  fun principal(profileId: String = "faculty-a") = ProfilePrincipal(profileId, null, null, null, null)
+  fun principal(profileId: String = "faculty-a") = ProfilePrincipal(profileId)
 
   fun assessment(
     id: String = "assessment-1",

@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestMapping
 
 /** Scores and faculty comments of every student in every question of an assessment. */
-@RequestMapping("/api/v1/assessments/{assessmentId}/results")
+@RequestMapping("/assessments/{assessmentId}/results")
 @Tag(name = "Assessment Results", description = "Scores and faculty comments of every student in the assessment.")
 interface AssessmentResultsController {
 

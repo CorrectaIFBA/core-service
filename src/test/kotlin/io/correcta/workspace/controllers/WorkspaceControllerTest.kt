@@ -3,6 +3,7 @@ package io.correcta.workspace.controllers
 import com.jayway.jsonpath.JsonPath
 import io.correcta.assessment.api.AssessmentApi
 import io.correcta.assessment.api.SessionSubmissionStatusView
+import io.correcta.core.support.asProfile
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -53,7 +54,7 @@ class WorkspaceControllerTest(
   }
 
   @Test
-  fun `GET workspace is unauthorized without identity headers`() {
+  fun `GET workspace is unauthorized without authentication`() {
     mockMvc.get("/workspaces/assessment/$assessmentId/questions/q1").andExpect { status { isUnauthorized() } }
   }
 
@@ -61,14 +62,13 @@ class WorkspaceControllerTest(
   @ValueSource(strings = ["FACULTY", "STAFF"])
   fun `GET workspace is forbidden for non-student profile types`(profileType: String) {
     mockMvc.get("/workspaces/assessment/$assessmentId/questions/q1") {
-      header("X-User-Id", PROFILE_ID)
-      header("X-User-Profile-Type", profileType)
+      asProfile(PROFILE_ID, profileType)
     }.andExpect { status { isForbidden() } }
   }
 
   @Test
   fun `GET workspace is forbidden without a profile type`() {
-    mockMvc.get("/workspaces/assessment/$assessmentId/questions/q1") { header("X-User-Id", PROFILE_ID) }
+    mockMvc.get("/workspaces/assessment/$assessmentId/questions/q1") { asProfile(PROFILE_ID) }
       .andExpect { status { isForbidden() } }
   }
 
@@ -103,8 +103,7 @@ class WorkspaceControllerTest(
     val id = workspaceId("q1")
 
     mockMvc.put("/workspaces/$id/drafts") {
-      header("X-User-Id", PROFILE_ID)
-      header("X-User-Profile-Type", "STUDENT")
+      asProfile(PROFILE_ID, "STUDENT")
       contentType = MediaType.APPLICATION_JSON
       content = draftBody()
     }.andExpect { status { isPreconditionRequired() } }
@@ -163,8 +162,7 @@ class WorkspaceControllerTest(
     saveDraft(id, "\"0\"").andExpect { status { isOk() } }
 
     mockMvc.post("/workspaces/$id/runs") {
-      header("X-User-Id", PROFILE_ID)
-      header("X-User-Profile-Type", "STUDENT")
+      asProfile(PROFILE_ID, "STUDENT")
     }.andExpect { status { isOk() } }
   }
 
@@ -174,8 +172,7 @@ class WorkspaceControllerTest(
     saveDraft(id, "\"0\"").andExpect { status { isOk() } }
 
     mockMvc.post("/workspaces/$id/submissions") {
-      header("X-User-Id", PROFILE_ID)
-      header("X-User-Profile-Type", "STUDENT")
+      asProfile(PROFILE_ID, "STUDENT")
       header("If-Match", "\"1\"")
     }.andExpect { status { is4xxClientError() } }
   }
@@ -187,8 +184,7 @@ class WorkspaceControllerTest(
     saveDraft(q1, "\"0\"").andExpect { status { isOk() } }
 
     mockMvc.post("/workspaces/assessment/$assessmentId/submissions") {
-      header("X-User-Id", PROFILE_ID)
-      header("X-User-Profile-Type", "STUDENT")
+      asProfile(PROFILE_ID, "STUDENT")
     }
       .andExpect {
         status { isAccepted() }
@@ -203,15 +199,13 @@ class WorkspaceControllerTest(
       .thenReturn(SessionSubmissionStatusView("s1", "EXPIRED", null, null, acceptsSubmissions = false, late = true))
 
     mockMvc.post("/workspaces/assessment/$assessmentId/submissions") {
-      header("X-User-Id", PROFILE_ID)
-      header("X-User-Profile-Type", "STUDENT")
+      asProfile(PROFILE_ID, "STUDENT")
     }
       .andExpect { status { isForbidden() } }
   }
 
   private fun getWorkspace(questionId: String, profileId: String = PROFILE_ID): ResultActionsDsl = mockMvc.get("/workspaces/assessment/$assessmentId/questions/$questionId") {
-    header("X-User-Id", profileId)
-    header("X-User-Profile-Type", "STUDENT")
+    asProfile(profileId, "STUDENT")
   }
 
   private fun workspaceId(questionId: String): String {
@@ -228,8 +222,7 @@ class WorkspaceControllerTest(
     body: String = draftBody(),
     profileId: String = PROFILE_ID,
   ): ResultActionsDsl = mockMvc.put("/workspaces/$workspaceId/drafts") {
-    header("X-User-Id", profileId)
-    header("X-User-Profile-Type", "STUDENT")
+    asProfile(profileId, "STUDENT")
     header("If-Match", ifMatch)
     contentType = MediaType.APPLICATION_JSON
     content = body

@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.*
 import org.springframework.web.multipart.MultipartFile
 
 /** Test cases of a question. Faculty of the cohort manage them; students only see the visible ones. */
-@RequestMapping("/api/v1/assessments/{assessmentId}/questions/{questionId}/testcases")
+@RequestMapping("/assessments/{assessmentId}/questions/{questionId}/testcases")
 @Tag(name = "Assessment Question Testcases", description = "Test cases a question's answers are run against.")
 interface AssessmentQuestionTestcasesController {
 

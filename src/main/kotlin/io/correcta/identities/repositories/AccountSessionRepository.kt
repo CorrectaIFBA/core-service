@@ -10,6 +10,15 @@ import org.springframework.stereotype.Repository
 @Repository
 interface AccountSessionRepository : JpaRepository<AccountSession, String> {
 
+  /** Tells if the session [id] exists and is neither revoked nor expired. */
+  @Query(
+    "SELECT COUNT(s) > 0 FROM AccountSession s " +
+      "WHERE s.id = :id " +
+      "AND s.revokedAt IS NULL " +
+      "AND s.expiresAt > CURRENT_TIMESTAMP",
+  )
+  fun existsActiveById(@Param("id") id: String): Boolean
+
   /** Returns the non-revoked, non-expired sessions of an institutional profile. */
   @Query(
     "SELECT s FROM AccountSession s " +

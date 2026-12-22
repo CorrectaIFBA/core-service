@@ -5,6 +5,7 @@ import io.correcta.core.exceptions.UnauthorizedException
 import io.correcta.identities.config.properties.JsonWebTokenProperties
 import io.correcta.identities.entities.AccountActivation
 import io.correcta.identities.entities.InstitutionalProfileType
+import io.correcta.identities.repositories.AccountSessionRepository
 import io.correcta.identities.security.components.providers.activation.ActivationRequestAuthenticationProvider
 import io.correcta.identities.security.components.providers.activation.models.ActivationRequestPrincipal
 import io.correcta.identities.security.components.providers.profile.ProfileAuthenticationProvider
@@ -26,6 +27,9 @@ import kotlin.test.assertTrue
 class ProvidersTest {
 
   private val secret = "unit-test-secret-0123456789-0123456789"
+  private val sessions = mockk<AccountSessionRepository> {
+    every { existsActiveById(any()) } answers { firstArg<String>() == "session-1" }
+  }
 
   @Test
   fun `activation provider authenticates active activations`() {
@@ -55,7 +59,7 @@ class ProvidersTest {
 
   @Test
   fun `profile provider reads the access token claims`() {
-    val provider = ProfileAuthenticationProvider(JsonWebTokenProperties(secret = secret))
+    val provider = ProfileAuthenticationProvider(JsonWebTokenProperties(secret = secret), sessions)
     val token = Jwts.builder()
       .setSubject("profile-1")
       .claim("sid", "session-1")
@@ -71,7 +75,7 @@ class ProvidersTest {
 
   @Test
   fun `profile provider rejects invalid tokens with 401`() {
-    val provider = ProfileAuthenticationProvider(JsonWebTokenProperties(secret = secret))
+    val provider = ProfileAuthenticationProvider(JsonWebTokenProperties(secret = secret), sessions)
     val valid = Jwts.builder()
       .setSubject("profile-1")
       .claim("profile", "FACULTY")
@@ -86,6 +90,23 @@ class ProvidersTest {
       .compact()
 
     listOf("nope", "$valid-tampered", expired, " ").forEach { token ->
+      assertThrows<UnauthorizedException> { provider.getAuthentication(token) }
+    }
+  }
+
+  @Test
+  fun `profile provider rejects tokens without an active session`() {
+    val provider = ProfileAuthenticationProvider(JsonWebTokenProperties(secret = secret), sessions)
+
+    listOf("revoked", null).forEach { sessionId ->
+      val token = Jwts.builder()
+        .setSubject("profile-1")
+        .claim("sid", sessionId)
+        .claim("profile", "FACULTY")
+        .setExpiration(Date.from(Instant.now().plusSeconds(60)))
+        .signWith(Keys.hmacShaKeyFor(secret.toByteArray()))
+        .compact()
+
       assertThrows<UnauthorizedException> { provider.getAuthentication(token) }
     }
   }

@@ -5,6 +5,7 @@ import io.correcta.assessment.api.AssessmentApi
 import io.correcta.assessment.api.SessionSubmissionStatusView
 import io.correcta.core.outbox.OutboxMessageRepository
 import io.correcta.core.outbox.OutboxRelay
+import io.correcta.core.support.asProfile
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentMatchers.anyString
@@ -142,8 +143,7 @@ class WorkspaceConcurrencyIntegrationTest(
 
     val statuses = inParallel(6) {
       mockMvc.post("/workspaces/assessment/$assessmentId/submissions") {
-        header("X-User-Id", PROFILE_ID)
-        header("X-User-Profile-Type", "STUDENT")
+        asProfile(PROFILE_ID, "STUDENT")
       }
         .andReturn().response.status
     }
@@ -159,8 +159,7 @@ class WorkspaceConcurrencyIntegrationTest(
   fun `concurrent first access creates a single workspace`() {
     val statuses = inParallel(6) {
       mockMvc.get("/workspaces/assessment/$assessmentId/questions/q-race") {
-        header("X-User-Id", PROFILE_ID)
-        header("X-User-Profile-Type", "STUDENT")
+        asProfile(PROFILE_ID, "STUDENT")
       }
         .andReturn().response.status
     }
@@ -174,8 +173,7 @@ class WorkspaceConcurrencyIntegrationTest(
 
   private fun createWorkspace(questionId: String): String {
     val body = mockMvc.get("/workspaces/assessment/$assessmentId/questions/$questionId") {
-      header("X-User-Id", PROFILE_ID)
-      header("X-User-Profile-Type", "STUDENT")
+      asProfile(PROFILE_ID, "STUDENT")
     }
       .andReturn().response.contentAsString
 
@@ -183,16 +181,14 @@ class WorkspaceConcurrencyIntegrationTest(
   }
 
   private fun saveDraft(workspaceId: String, ifMatch: String, code: String = "int main() { return 0; }"): Int = mockMvc.put("/workspaces/$workspaceId/drafts") {
-    header("X-User-Id", PROFILE_ID)
-    header("X-User-Profile-Type", "STUDENT")
+    asProfile(PROFILE_ID, "STUDENT")
     header("If-Match", ifMatch)
     contentType = MediaType.APPLICATION_JSON
     content = """{"sourceCode":"$code","language":"C"}"""
   }.andReturn().response.status
 
   private fun submitAll(): Int = mockMvc.post("/workspaces/assessment/$assessmentId/submissions") {
-    header("X-User-Id", PROFILE_ID)
-    header("X-User-Profile-Type", "STUDENT")
+    asProfile(PROFILE_ID, "STUDENT")
   }.andReturn().response.status
 
   private fun count(sql: String, vararg args: Any): Int = jdbc.queryForObject(sql, Int::class.java, *args)!!

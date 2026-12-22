@@ -7,7 +7,7 @@ import io.correcta.assessment.repositories.AssessmentSessionRepository
 import io.correcta.cohort.api.CohortMembershipApi
 import io.correcta.cohort.api.CohortMembershipView
 import io.correcta.core.exceptions.NotFoundException
-import io.correcta.core.security.IdentityHeaders
+import io.correcta.core.support.asProfile
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -93,8 +93,8 @@ class AssessmentQuestionTests(
     val assessmentId = createAssessment()
     val questionId = idOf(createQuestion(assessmentId, "C"))
 
-    mockMvc.post("/api/v1/assessments/$assessmentId/questions/$questionId/edit") {
-      header(IdentityHeaders.PROFILE_ID, "faculty-a")
+    mockMvc.post("/assessments/$assessmentId/questions/$questionId/edit") {
+      asProfile("faculty-a")
       contentType = MediaType.APPLICATION_JSON
       content = """{"position": 0, "title": "Soma de três", "statement": "Some três números.", "codeDrafts": [{"language": "C", "code": "int main() {}"}], "maximumGrade": 3}"""
     }.andExpect {
@@ -108,8 +108,8 @@ class AssessmentQuestionTests(
   fun `the harness is shown to faculty and hidden from students`() {
     val assessmentId = createAssessment()
 
-    mockMvc.post("/api/v1/assessments/$assessmentId/questions") {
-      header(IdentityHeaders.PROFILE_ID, "faculty-a")
+    mockMvc.post("/assessments/$assessmentId/questions") {
+      asProfile("faculty-a")
       contentType = MediaType.APPLICATION_JSON
       content = """{"title": "Soma", "statement": "Some dois números.", "codeDrafts": [{"language": "C", "code": "int soma();", "harness": "int main() {}"}], "maximumGrade": 2}"""
     }.andExpect {
@@ -137,16 +137,16 @@ class AssessmentQuestionTests(
   fun `the assessment api returns the harness and test cases of one language`() {
     val assessmentId = createAssessment()
     val questionId = idOf(
-      mockMvc.post("/api/v1/assessments/$assessmentId/questions") {
-        header(IdentityHeaders.PROFILE_ID, "faculty-a")
+      mockMvc.post("/assessments/$assessmentId/questions") {
+        asProfile("faculty-a")
         contentType = MediaType.APPLICATION_JSON
         content = """{"title": "Soma", "statement": "Some dois números.", "codeDrafts": [{"language": "C", "harness": "int main() {}"}], "maximumGrade": 2}"""
       },
     )
 
     listOf("PUBLIC", "EVALUATION").forEach { type ->
-      mockMvc.post("/api/v1/assessments/$assessmentId/questions/$questionId/testcases") {
-        header(IdentityHeaders.PROFILE_ID, "faculty-a")
+      mockMvc.post("/assessments/$assessmentId/questions/$questionId/testcases") {
+        asProfile("faculty-a")
         contentType = MediaType.APPLICATION_JSON
         content = """{"input": "1 2", "expectedOutput": "3", "type": "$type"}"""
       }.andExpect { status { isCreated() } }
@@ -171,8 +171,8 @@ class AssessmentQuestionTests(
     createQuestion(assessmentId, "C")
     createQuestion(assessmentId, "C")
 
-    mockMvc.get("/api/v1/assessments/$assessmentId") {
-      header(IdentityHeaders.PROFILE_ID, "faculty-a")
+    mockMvc.get("/assessments/$assessmentId") {
+      asProfile("faculty-a")
     }.andExpect {
       status { isOk() }
       jsonPath("$.questionCount") { value(2) }
@@ -237,21 +237,21 @@ class AssessmentQuestionTests(
       status { isBadRequest() }
     }
 
-    mockMvc.post("/api/v1/assessments/$assessmentId/edit") {
-      header(IdentityHeaders.PROFILE_ID, "faculty-a")
+    mockMvc.post("/assessments/$assessmentId/edit") {
+      asProfile("faculty-a")
       contentType = MediaType.APPLICATION_JSON
       content = """{"title": "Árvores", "slug": "arvores"}"""
     }.andExpect { jsonPath("$.slug") { value("arvores") } }
 
-    mockMvc.get("/api/v1/assessments/by-slug/cohort-1/arvores") {
-      header(IdentityHeaders.PROFILE_ID, "faculty-a")
+    mockMvc.get("/assessments/by-slug/cohort-1/arvores") {
+      asProfile("faculty-a")
     }.andExpect {
       status { isOk() }
       jsonPath("$.id") { value(assessmentId) }
     }
 
-    mockMvc.get("/api/v1/assessments/by-slug/cohort-1/arvores-binarias-3") {
-      header(IdentityHeaders.PROFILE_ID, "faculty-a")
+    mockMvc.get("/assessments/by-slug/cohort-1/arvores-binarias-3") {
+      asProfile("faculty-a")
     }.andExpect { status { isNotFound() } }
   }
 
@@ -272,8 +272,8 @@ class AssessmentQuestionTests(
 
   private fun createAssessment(): String = idOf(postAssessment("""{"title": "Lista 1", "cohortId": "cohort-1"}""").andExpect { status { isCreated() } })
 
-  private fun postAssessment(body: String): ResultActionsDsl = mockMvc.post("/api/v1/assessments") {
-    header(IdentityHeaders.PROFILE_ID, "faculty-a")
+  private fun postAssessment(body: String): ResultActionsDsl = mockMvc.post("/assessments") {
+    asProfile("faculty-a")
     contentType = MediaType.APPLICATION_JSON
     content = body
   }
@@ -289,8 +289,8 @@ class AssessmentQuestionTests(
     val positionField = position?.let { """"position": $it,""" } ?: ""
     val slugField = slug?.let { """"slug": "$it",""" } ?: ""
 
-    return mockMvc.post("/api/v1/assessments/$assessmentId/questions") {
-      header(IdentityHeaders.PROFILE_ID, profileId)
+    return mockMvc.post("/assessments/$assessmentId/questions") {
+      asProfile(profileId)
       contentType = MediaType.APPLICATION_JSON
       content = """{$positionField $slugField "title": "$title", "statement": "Some dois números.", ${codeDraftsJson(*languages)}, "maximumGrade": 2.5}"""
     }
@@ -298,16 +298,16 @@ class AssessmentQuestionTests(
 
   private fun codeDraftsJson(vararg languages: String): String = languages.joinToString(prefix = """"codeDrafts": [""", postfix = "]") { """{"language": "$it", "code": ""}""" }
 
-  private fun publish(assessmentId: String): ResultActionsDsl = mockMvc.post("/api/v1/assessments/$assessmentId/publish") {
-    header(IdentityHeaders.PROFILE_ID, "faculty-a")
+  private fun publish(assessmentId: String): ResultActionsDsl = mockMvc.post("/assessments/$assessmentId/publish") {
+    asProfile("faculty-a")
   }
 
-  private fun getQuestions(assessmentId: String, profileId: String): ResultActionsDsl = mockMvc.get("/api/v1/assessments/$assessmentId/questions") {
-    header(IdentityHeaders.PROFILE_ID, profileId)
+  private fun getQuestions(assessmentId: String, profileId: String): ResultActionsDsl = mockMvc.get("/assessments/$assessmentId/questions") {
+    asProfile(profileId)
   }
 
-  private fun deleteQuestion(assessmentId: String, questionId: String): ResultActionsDsl = mockMvc.delete("/api/v1/assessments/$assessmentId/questions/$questionId") {
-    header(IdentityHeaders.PROFILE_ID, "faculty-a")
+  private fun deleteQuestion(assessmentId: String, questionId: String): ResultActionsDsl = mockMvc.delete("/assessments/$assessmentId/questions/$questionId") {
+    asProfile("faculty-a")
   }
 
   private fun idOf(result: ResultActionsDsl): String = result.andReturn().response.contentAsString.let { Regex("\"id\":\"([^\"]+)\"").find(it)!!.groupValues[1] }

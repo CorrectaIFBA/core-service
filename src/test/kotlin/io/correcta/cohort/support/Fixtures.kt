@@ -107,10 +107,7 @@ object Fixtures {
 
   fun principal(profileId: String = "owner", profileType: String? = "FACULTY"): ProfilePrincipal = ProfilePrincipal(
     profileId = profileId,
-    personId = "person-$profileId",
     profileType = profileType,
-    login = profileId,
-    email = "$profileId@example.edu",
   )
 
   fun <T> pageOf(vararg content: T, sortField: String = "createdAt"): Page<T> = PageImpl(content.toList(), PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, sortField)), content.size.toLong())

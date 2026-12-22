@@ -10,7 +10,7 @@ import jakarta.validation.Valid
 import org.springframework.web.bind.annotation.*
 
 /** Scores and faculty comments of a question. Faculty of the cohort grade them; students see their own. */
-@RequestMapping("/api/v1/assessments/{assessmentId}/questions/{questionId}/results")
+@RequestMapping("/assessments/{assessmentId}/questions/{questionId}/results")
 @Tag(name = "Assessment Question Results", description = "Scores and faculty comments of the students in a question.")
 interface AssessmentQuestionResultsController {
 

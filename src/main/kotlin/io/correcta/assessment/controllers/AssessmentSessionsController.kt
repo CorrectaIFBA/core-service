@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.*
 /**
  * Sessions of one assessment: the authenticated student's own session (`/me`) and the faculty view of all sessions.
  */
-@RequestMapping("/api/v1/assessments/{assessmentId}/sessions")
+@RequestMapping("/assessments/{assessmentId}/sessions")
 @Tag(
   name = "Assessment Sessions",
   description = "A student's attempt at an assessment: start, heartbeats and submission.",

@@ -3,17 +3,13 @@ package io.correcta.core.security
 /**
  * Authenticated profile of a request.
  *
- * Built by [HeaderAuthenticationFilter] from the [IdentityHeaders] the gateway sets, or by the identity module from a
- * JWT access token. Only the JWT sets [sessionId].
+ * Built by the identity module from the JWT access token.
  */
 data class ProfilePrincipal(
   val profileId: String,
-  val personId: String? = null,
   /** `STUDENT`, `FACULTY` or `STAFF`. */
   val profileType: String? = null,
-  val login: String? = null,
-  val email: String? = null,
-  /** Account session of the JWT. Null for gateway headers. */
+  /** Account session of the JWT. */
   val sessionId: String? = null,
 ) {
 

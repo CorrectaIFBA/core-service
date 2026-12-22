@@ -1,6 +1,6 @@
 package io.correcta.cohort
 
-import io.correcta.core.security.IdentityHeaders
+import io.correcta.core.support.asProfile
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
@@ -14,20 +14,19 @@ import org.springframework.test.web.servlet.post
 @ActiveProfiles("test")
 @SpringBootTest
 @AutoConfigureMockMvc
-class HeaderAuthorizationTests(
+class AuthorizationTests(
   @Autowired val mockMvc: MockMvc,
 ) {
 
   @Test
-  fun `rejects requests without identity headers`() {
-    mockMvc.get("/api/v1/cohorts").andExpect { status { isUnauthorized() } }
+  fun `rejects requests without authentication`() {
+    mockMvc.get("/cohorts").andExpect { status { isUnauthorized() } }
   }
 
   @Test
   fun `requires the FACULTY profile type to create cohorts`() {
-    mockMvc.post("/api/v1/cohorts") {
-      header(IdentityHeaders.PROFILE_ID, "profile-a")
-      header(IdentityHeaders.PROFILE_TYPE, "STUDENT")
+    mockMvc.post("/cohorts") {
+      asProfile("profile-a", "STUDENT")
       contentType = MediaType.APPLICATION_JSON
       content = """{"name": "Turma"}"""
     }.andExpect { status { isForbidden() } }
@@ -35,9 +34,8 @@ class HeaderAuthorizationTests(
 
   @Test
   fun `hides cohorts from profiles that are not members`() {
-    val response = mockMvc.post("/api/v1/cohorts") {
-      header(IdentityHeaders.PROFILE_ID, "owner-a")
-      header(IdentityHeaders.PROFILE_TYPE, "FACULTY")
+    val response = mockMvc.post("/cohorts") {
+      asProfile("owner-a", "FACULTY")
       contentType = MediaType.APPLICATION_JSON
       content = """{"name": "Introdução à Computação"}"""
     }.andExpect {
@@ -49,25 +47,24 @@ class HeaderAuthorizationTests(
 
     val id = Regex("\"id\":\"([^\"]+)\"").find(response)!!.groupValues[1]
 
-    mockMvc.get("/api/v1/cohorts/$id/introducao-a-computacao") {
-      header(IdentityHeaders.PROFILE_ID, "owner-a")
+    mockMvc.get("/cohorts/$id/introducao-a-computacao") {
+      asProfile("owner-a")
     }.andExpect { status { isOk() } }
 
-    mockMvc.get("/api/v1/cohorts/$id/wrong-slug") {
-      header(IdentityHeaders.PROFILE_ID, "owner-a")
+    mockMvc.get("/cohorts/$id/wrong-slug") {
+      asProfile("owner-a")
     }.andExpect { status { isNotFound() } }
 
-    mockMvc.get("/api/v1/cohorts/$id/introducao-a-computacao") {
-      header(IdentityHeaders.PROFILE_ID, "profile-b")
+    mockMvc.get("/cohorts/$id/introducao-a-computacao") {
+      asProfile("profile-b")
     }.andExpect { status { isNotFound() } }
   }
 
   @Test
   fun `cohorts may share a slug and are told apart by their public code`() {
     val codes = (1..2).map {
-      mockMvc.post("/api/v1/cohorts") {
-        header(IdentityHeaders.PROFILE_ID, "owner-shared")
-        header(IdentityHeaders.PROFILE_TYPE, "FACULTY")
+      mockMvc.post("/cohorts") {
+        asProfile("owner-shared", "FACULTY")
         contentType = MediaType.APPLICATION_JSON
         content = """{"name": "Algoritmos", "slug": "algoritmos"}"""
       }.andExpect {
@@ -79,8 +76,8 @@ class HeaderAuthorizationTests(
     assert(codes[0] != codes[1])
 
     codes.forEach { code ->
-      mockMvc.get("/api/v1/cohorts/by-code/$code") {
-        header(IdentityHeaders.PROFILE_ID, "owner-shared")
+      mockMvc.get("/cohorts/by-code/$code") {
+        asProfile("owner-shared")
       }.andExpect {
         status { isOk() }
         jsonPath("$.publicCode") { value(code) }

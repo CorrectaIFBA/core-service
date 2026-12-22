@@ -44,7 +44,7 @@ class AssessmentQuestionWorkspace(
   @Column(name = "question_id", nullable = false, updatable = false)
   var questionId: String,
 
-  /** Student profile id in identity-service, taken from the `X-User-Id` header. */
+  /** Student profile id in the identity module, taken from the JWT. */
   @Column(name = "student_profile_id", nullable = false, updatable = false)
   var studentProfileId: String,
 

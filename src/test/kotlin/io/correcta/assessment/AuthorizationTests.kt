@@ -2,7 +2,7 @@ package io.correcta.assessment
 
 import io.correcta.cohort.api.CohortMembershipApi
 import io.correcta.cohort.api.CohortMembershipView
-import io.correcta.core.security.IdentityHeaders
+import io.correcta.core.support.asProfile
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.`when`
 import org.springframework.beans.factory.annotation.Autowired
@@ -18,7 +18,7 @@ import org.springframework.test.web.servlet.post
 @ActiveProfiles("test")
 @SpringBootTest
 @AutoConfigureMockMvc
-class HeaderAuthorizationTests(
+class AuthorizationTests(
   @Autowired val mockMvc: MockMvc,
 ) {
 
@@ -26,18 +26,18 @@ class HeaderAuthorizationTests(
   lateinit var cohortMembershipApi: CohortMembershipApi
 
   @Test
-  fun `rejects requests without identity headers`() {
-    mockMvc.get("/api/v1/assessments").andExpect { status { isUnauthorized() } }
+  fun `rejects requests without authentication`() {
+    mockMvc.get("/assessments").andExpect { status { isUnauthorized() } }
   }
 
   @Test
-  fun `scopes assessments to the profile from the identity headers`() {
+  fun `scopes assessments to the profile of the caller`() {
     // profile-a teaches cohort-1; profile-b is not a member, so the cohort service knows nothing of it.
     `when`(cohortMembershipApi.findCurrentMembership("cohort-1", "profile-a"))
       .thenReturn(CohortMembershipView("cohort-1", "ACTIVE", "profile-a", "FACULTY"))
 
-    val assessmentId = mockMvc.post("/api/v1/assessments") {
-      header(IdentityHeaders.PROFILE_ID, "profile-a")
+    val assessmentId = mockMvc.post("/assessments") {
+      asProfile("profile-a")
       contentType = MediaType.APPLICATION_JSON
       content = """{"title": "Lista 1", "cohortId": "cohort-1"}"""
     }.andExpect {
@@ -45,21 +45,21 @@ class HeaderAuthorizationTests(
       jsonPath("$.ownerProfileId") { value("profile-a") }
     }.andReturn().response.contentAsString.let { Regex("\"id\":\"([^\"]+)\"").find(it)!!.groupValues[1] }
 
-    mockMvc.get("/api/v1/assessments/$assessmentId") {
-      header(IdentityHeaders.PROFILE_ID, "profile-a")
+    mockMvc.get("/assessments/$assessmentId") {
+      asProfile("profile-a")
     }.andExpect { status { isOk() } }
 
-    mockMvc.get("/api/v1/assessments/$assessmentId") {
-      header(IdentityHeaders.PROFILE_ID, "profile-b")
+    mockMvc.get("/assessments/$assessmentId") {
+      asProfile("profile-b")
     }.andExpect { status { isForbidden() } }
 
     // Assessments are archived, not deleted.
-    mockMvc.post("/api/v1/assessments/$assessmentId/archive") {
-      header(IdentityHeaders.PROFILE_ID, "profile-b")
+    mockMvc.post("/assessments/$assessmentId/archive") {
+      asProfile("profile-b")
     }.andExpect { status { isForbidden() } }
 
-    mockMvc.post("/api/v1/assessments/$assessmentId/archive") {
-      header(IdentityHeaders.PROFILE_ID, "profile-a")
+    mockMvc.post("/assessments/$assessmentId/archive") {
+      asProfile("profile-a")
     }.andExpect { status { isOk() } }
   }
 }

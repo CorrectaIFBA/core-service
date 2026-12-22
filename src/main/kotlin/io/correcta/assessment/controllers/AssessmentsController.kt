@@ -12,7 +12,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.*
 
 /** Assessments (activities, lessons and exams) of the cohorts of the authenticated profile. */
-@RequestMapping("/api/v1/assessments")
+@RequestMapping("/assessments")
 @Tag(name = "Assessments", description = "Activities, lessons and exams accessible by the authenticated profile.")
 interface AssessmentsController {
 

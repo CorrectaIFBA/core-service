@@ -11,12 +11,12 @@ import org.springframework.test.web.servlet.get
 @ActiveProfiles("test")
 @SpringBootTest
 @AutoConfigureMockMvc
-class HeaderAuthorizationTests(
+class AuthorizationTests(
   @Autowired val mockMvc: MockMvc,
 ) {
 
   @Test
-  fun `rejects requests without identity headers`() {
+  fun `rejects requests without authentication`() {
     mockMvc.get("/workspaces/assessment/a1/questions/q1").andExpect { status { isUnauthorized() } }
   }
 }

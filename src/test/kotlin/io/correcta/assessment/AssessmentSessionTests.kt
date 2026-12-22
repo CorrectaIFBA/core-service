@@ -10,7 +10,7 @@ import io.correcta.cohort.api.CohortMembershipView
 import io.correcta.cohort.api.CohortRosterEntryView
 import io.correcta.core.exceptions.NotFoundException
 import io.correcta.core.outbox.OutboxMessageRepository
-import io.correcta.core.security.IdentityHeaders
+import io.correcta.core.support.asProfile
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -117,7 +117,7 @@ class AssessmentSessionTests(
     val assessmentId = publishedAssessment()
     start(assessmentId)
 
-    mockMvc.post("/api/v1/assessments/$assessmentId/sessions/me/submit") { header(IdentityHeaders.PROFILE_ID, "student-a") }
+    mockMvc.post("/assessments/$assessmentId/sessions/me/submit") { asProfile("student-a") }
       .andExpect { status { is4xxClientError() } }
     heartbeat(assessmentId).andExpect { jsonPath("$.state") { value("IN_PROGRESS") } }
   }
@@ -209,10 +209,10 @@ class AssessmentSessionTests(
     start(assessmentId, profileId = "student-b")
     deliver(assessmentId, profileId = "student-b")
 
-    mockMvc.post("/api/v1/assessments/$assessmentId/archive") { header(IdentityHeaders.PROFILE_ID, "faculty-a") }
+    mockMvc.post("/assessments/$assessmentId/archive") { asProfile("faculty-a") }
       .andExpect { status { isOk() } }
 
-    mockMvc.get("/api/v1/assessments/$assessmentId/sessions/summary") { header(IdentityHeaders.PROFILE_ID, "faculty-a") }
+    mockMvc.get("/assessments/$assessmentId/sessions/summary") { asProfile("faculty-a") }
       .andExpect {
         jsonPath("$.EXPIRED") { value(1) }
         jsonPath("$.SUBMITTED") { value(1) }
@@ -238,7 +238,7 @@ class AssessmentSessionTests(
     }
 
     facultyAction(assessmentId, sessionId, "close", profileId = "student-a").andExpect { status { isForbidden() } }
-    mockMvc.get("/api/v1/assessments/$assessmentId/sessions") { header(IdentityHeaders.PROFILE_ID, "student-a") }
+    mockMvc.get("/assessments/$assessmentId/sessions") { asProfile("student-a") }
       .andExpect { status { isForbidden() } }
   }
 
@@ -251,21 +251,19 @@ class AssessmentSessionTests(
 
     start(assessmentId)
 
-    mockMvc.delete("/api/v1/assessments/$assessmentId/questions/$questionId") { header(IdentityHeaders.PROFILE_ID, "faculty-a") }
+    mockMvc.delete("/assessments/$assessmentId/questions/$questionId") { asProfile("faculty-a") }
       .andExpect { status { isConflict() } }
 
-    mockMvc.post("/api/v1/assessments/$assessmentId/questions/$questionId/results/students/student-a/grade") {
-      header(IdentityHeaders.PROFILE_ID, "faculty-a")
-      header(IdentityHeaders.PROFILE_TYPE, "FACULTY")
+    mockMvc.post("/assessments/$assessmentId/questions/$questionId/results/students/student-a/grade") {
+      asProfile("faculty-a", "FACULTY")
       contentType = MediaType.APPLICATION_JSON
       content = """{"score": 2, "comment": "Bom."}"""
     }.andExpect { status { isOk() } }
 
     editQuestion(assessmentId, questionId, maximumGrade = "5").andExpect { status { isOk() } }
 
-    mockMvc.get("/api/v1/assessments/$assessmentId/students/student-a/results") {
-      header(IdentityHeaders.PROFILE_ID, "student-a")
-      header(IdentityHeaders.PROFILE_TYPE, "STUDENT")
+    mockMvc.get("/assessments/$assessmentId/students/student-a/results") {
+      asProfile("student-a", "STUDENT")
     }
       .andExpect {
         status { isOk() }
@@ -275,9 +273,8 @@ class AssessmentSessionTests(
     // The activity grade is the mean of its questions; the ungraded one counts as 0.
     getAssessment(assessmentId).andExpect { jsonPath("$.score") { value(2.0) } }
 
-    mockMvc.get("/api/v1/assessments/$assessmentId/students/student-a/results/logs") {
-      header(IdentityHeaders.PROFILE_ID, "faculty-a")
-      header(IdentityHeaders.PROFILE_TYPE, "FACULTY")
+    mockMvc.get("/assessments/$assessmentId/students/student-a/results/logs") {
+      asProfile("faculty-a", "FACULTY")
     }
       .andExpect { jsonPath("$.length()") { value(2) } }
   }
@@ -345,12 +342,12 @@ class AssessmentSessionTests(
       jsonPath("$.content[0].displayName") { value("Caio") }
     }
     roster(assessmentId, "OPEN", "sortBy=title").andExpect { status { isBadRequest() } }
-    mockMvc.get("/api/v1/assessments/$assessmentId/sessions/roster") {
-      header(IdentityHeaders.PROFILE_ID, "student-a")
+    mockMvc.get("/assessments/$assessmentId/sessions/roster") {
+      asProfile("student-a")
     }.andExpect { status { isForbidden() } }
   }
 
-  private fun roster(assessmentId: String, group: String, query: String = ""): ResultActionsDsl = mockMvc.get("/api/v1/assessments/$assessmentId/sessions/roster?group=$group&$query") { header(IdentityHeaders.PROFILE_ID, "faculty-a") }
+  private fun roster(assessmentId: String, group: String, query: String = ""): ResultActionsDsl = mockMvc.get("/assessments/$assessmentId/sessions/roster?group=$group&$query") { asProfile("faculty-a") }
 
   private fun publishedAssessment(dueDate: String? = null, parameters: String? = null): String {
     val assessmentId = idOf(createAssessment(dueDate, parameters))
@@ -364,40 +361,40 @@ class AssessmentSessionTests(
     val dueDateField = dueDate?.let { """"dueDate": "$it",""" } ?: ""
     val parametersField = parameters?.let { """"parameters": $it,""" } ?: ""
 
-    return mockMvc.post("/api/v1/assessments") {
-      header(IdentityHeaders.PROFILE_ID, "faculty-a")
+    return mockMvc.post("/assessments") {
+      asProfile("faculty-a")
       contentType = MediaType.APPLICATION_JSON
       content = """{$dueDateField $parametersField "title": "Prova ${System.nanoTime()}", "cohortId": "cohort-1"}"""
     }
   }
 
-  private fun createQuestion(assessmentId: String, title: String = "Soma"): ResultActionsDsl = mockMvc.post("/api/v1/assessments/$assessmentId/questions") {
-    header(IdentityHeaders.PROFILE_ID, "faculty-a")
+  private fun createQuestion(assessmentId: String, title: String = "Soma"): ResultActionsDsl = mockMvc.post("/assessments/$assessmentId/questions") {
+    asProfile("faculty-a")
     contentType = MediaType.APPLICATION_JSON
     content = """{"title": "$title", "statement": "Some dois números.", "codeDrafts": [{"language": "C", "code": ""}], "maximumGrade": 2.5}"""
   }
 
-  private fun editQuestion(assessmentId: String, questionId: String, maximumGrade: String): ResultActionsDsl = mockMvc.post("/api/v1/assessments/$assessmentId/questions/$questionId/edit") {
-    header(IdentityHeaders.PROFILE_ID, "faculty-a")
+  private fun editQuestion(assessmentId: String, questionId: String, maximumGrade: String): ResultActionsDsl = mockMvc.post("/assessments/$assessmentId/questions/$questionId/edit") {
+    asProfile("faculty-a")
     contentType = MediaType.APPLICATION_JSON
     content = """{"position": 0, "title": "Soma", "statement": "Some três números.", "codeDrafts": [{"language": "C", "code": ""}], "maximumGrade": $maximumGrade}"""
   }
 
-  private fun publish(assessmentId: String): ResultActionsDsl = mockMvc.post("/api/v1/assessments/$assessmentId/publish") { header(IdentityHeaders.PROFILE_ID, "faculty-a") }
+  private fun publish(assessmentId: String): ResultActionsDsl = mockMvc.post("/assessments/$assessmentId/publish") { asProfile("faculty-a") }
 
-  private fun changeParameters(assessmentId: String, body: String): ResultActionsDsl = mockMvc.patch("/api/v1/assessments/$assessmentId/parameters") {
-    header(IdentityHeaders.PROFILE_ID, "faculty-a")
+  private fun changeParameters(assessmentId: String, body: String): ResultActionsDsl = mockMvc.patch("/assessments/$assessmentId/parameters") {
+    asProfile("faculty-a")
     contentType = MediaType.APPLICATION_JSON
     content = body
   }
 
-  private fun getAssessment(assessmentId: String, profileId: String = "student-a"): ResultActionsDsl = mockMvc.get("/api/v1/assessments/$assessmentId") { header(IdentityHeaders.PROFILE_ID, profileId) }
+  private fun getAssessment(assessmentId: String, profileId: String = "student-a"): ResultActionsDsl = mockMvc.get("/assessments/$assessmentId") { asProfile(profileId) }
 
-  private fun getQuestions(assessmentId: String): ResultActionsDsl = mockMvc.get("/api/v1/assessments/$assessmentId/questions") { header(IdentityHeaders.PROFILE_ID, "student-a") }
+  private fun getQuestions(assessmentId: String): ResultActionsDsl = mockMvc.get("/assessments/$assessmentId/questions") { asProfile("student-a") }
 
-  private fun start(assessmentId: String, profileId: String = "student-a"): ResultActionsDsl = mockMvc.post("/api/v1/assessments/$assessmentId/sessions/me/start") { header(IdentityHeaders.PROFILE_ID, profileId) }
+  private fun start(assessmentId: String, profileId: String = "student-a"): ResultActionsDsl = mockMvc.post("/assessments/$assessmentId/sessions/me/start") { asProfile(profileId) }
 
-  private fun heartbeat(assessmentId: String): ResultActionsDsl = mockMvc.post("/api/v1/assessments/$assessmentId/sessions/me/heartbeat") { header(IdentityHeaders.PROFILE_ID, "student-a") }
+  private fun heartbeat(assessmentId: String): ResultActionsDsl = mockMvc.post("/assessments/$assessmentId/sessions/me/heartbeat") { asProfile("student-a") }
 
   /* What workspace-service's session.delivered message does. */
   private fun deliver(assessmentId: String, profileId: String = "student-a") {
@@ -414,8 +411,8 @@ class AssessmentSessionTests(
     action: String,
     body: String? = null,
     profileId: String = "faculty-a",
-  ): ResultActionsDsl = mockMvc.post("/api/v1/assessments/$assessmentId/sessions/$sessionId/$action") {
-    header(IdentityHeaders.PROFILE_ID, profileId)
+  ): ResultActionsDsl = mockMvc.post("/assessments/$assessmentId/sessions/$sessionId/$action") {
+    asProfile(profileId)
     body?.let {
       contentType = MediaType.APPLICATION_JSON
       content = it

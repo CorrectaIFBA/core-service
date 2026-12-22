@@ -21,7 +21,6 @@ import io.correcta.core.outbox.OutboxMessage
 import io.correcta.core.pagination.PaginationExt.toPageRequest
 import io.correcta.core.pagination.PaginationRequest
 import io.correcta.core.persistence.SpecificationExt.toContainsPattern
-import io.correcta.core.security.ProfilePrincipal
 import io.correcta.core.utils.SlugExt.toSlug
 import io.correcta.core.utils.SlugExt.uniqueSlug
 import io.correcta.core.web.VaryHeaderSuppressingFilter
@@ -134,6 +133,5 @@ class InfrastructureTest {
     assertEquals(listOf<Any?>("m", "e2", "k2", "p2", NOW, NOW, NOW, 1, "x"), listOf(message.id, message.exchange, message.routingKey, message.payload, message.createdAt, message.availableAt, message.publishedAt, message.attempts, message.lastError))
 
     assertEquals(BigDecimal("2.5"), question.maximumGrade)
-    assertEquals(listOf<Any?>("pe", "t", "l", "e"), ProfilePrincipal("p", "pe", "t", "l", "e").let { listOf(it.personId, it.profileType, it.login, it.email) })
   }
 }

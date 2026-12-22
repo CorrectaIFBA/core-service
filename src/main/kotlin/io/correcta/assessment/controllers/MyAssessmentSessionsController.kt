@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestMapping
 
 /** Sessions of the authenticated student across all cohorts. */
-@RequestMapping("/api/v1/assessment-sessions")
+@RequestMapping("/assessment-sessions")
 @Tag(name = "My Assessment Sessions", description = "The authenticated student's sessions in every cohort.")
 interface MyAssessmentSessionsController {
 

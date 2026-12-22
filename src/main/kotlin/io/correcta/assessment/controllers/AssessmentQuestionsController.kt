@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.*
 /**
  * Questions of an assessment. Faculty of the cohort manage them; students see them after they start the assessment.
  */
-@RequestMapping("/api/v1/assessments/{assessmentId}/questions")
+@RequestMapping("/assessments/{assessmentId}/questions")
 @Tag(
   name = "Assessment Questions",
   description = "Questions of an assessment, each with the languages it allows and their draft code.",

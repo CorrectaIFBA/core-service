@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.ResponseStatus
 
 /**
  * Workspace API. Mostly student-facing; faculty read submitted workspaces and ask for re-evaluations. The profile comes
- * from the gateway's identity headers.
+ * from the JWT.
  */
 @RequestMapping("/workspaces")
 @Tag(name = "Workspace", description = "Student code workspaces.")

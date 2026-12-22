@@ -2,7 +2,7 @@ package io.correcta.assessment
 
 import io.correcta.cohort.api.CohortMembershipApi
 import io.correcta.cohort.api.CohortMembershipView
-import io.correcta.core.security.IdentityHeaders
+import io.correcta.core.support.asProfile
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.`when`
 import org.springframework.beans.factory.annotation.Autowired
@@ -50,8 +50,8 @@ class CohortAssignmentTests(
     createAssessment("faculty-a", "cohort-2").andExpect { status { isConflict() } }
   }
 
-  private fun createAssessment(profileId: String, cohortId: String): ResultActionsDsl = mockMvc.post("/api/v1/assessments") {
-    header(IdentityHeaders.PROFILE_ID, profileId)
+  private fun createAssessment(profileId: String, cohortId: String): ResultActionsDsl = mockMvc.post("/assessments") {
+    asProfile(profileId)
     contentType = MediaType.APPLICATION_JSON
     content = """{"title": "Lista 1", "cohortId": "$cohortId"}"""
   }
