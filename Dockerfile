@@ -1,4 +1,4 @@
-FROM eclipse-temurin:17-jdk AS build
+FROM docker.io/library/eclipse-temurin:17-jdk AS build
 WORKDIR /src
 COPY gradlew build.gradle.kts settings.gradle.kts gradle.properties ./
 COPY gradle gradle
@@ -7,7 +7,7 @@ COPY src src
 # No git in the build image: skip the task that installs the local git hooks.
 RUN ./gradlew --no-daemon -x test -x installGitHooks bootJar
 
-FROM eclipse-temurin:17-jre
+FROM docker.io/library/eclipse-temurin:17-jre
 WORKDIR /app
 COPY --from=build /src/build/libs/*-SNAPSHOT.jar app.jar
 USER 1000

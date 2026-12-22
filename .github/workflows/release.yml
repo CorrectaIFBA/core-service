@@ -22,8 +22,10 @@ jobs:
 
       - name: build and push
         run: |
-          docker build -t "$IMAGE:${{ steps.meta.outputs.tag }}" .
-          docker push "$IMAGE:${{ steps.meta.outputs.tag }}"
+          # Rootless Buildah: the node has only the containerd of k3s, which does not build images.
+          buildah build -t "$IMAGE:${{ steps.meta.outputs.tag }}" .
+          buildah push "$IMAGE:${{ steps.meta.outputs.tag }}"
+          buildah rmi "$IMAGE:${{ steps.meta.outputs.tag }}"
 
       - id: gitops
         uses: actions/create-github-app-token@v2
