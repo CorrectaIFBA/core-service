@@ -5,21 +5,21 @@ import io.correcta.core.mailer.RecipientRef
 import io.correcta.core.mailer.SendTransactionalMailRequest
 import io.correcta.core.mailer.TemplateRef
 import io.correcta.core.mailer.TransactionalMailSender
+import io.correcta.core.outbox.Outbox
 import io.correcta.identities.config.properties.AccountActivationProperties
 import io.correcta.identities.entities.AccountActivation
 import io.correcta.identities.support.Fixtures
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.jupiter.api.Test
-import org.springframework.amqp.rabbit.core.RabbitTemplate
 
 class AccountActivationMailerTest {
 
   @Test
-  fun `activation email is published to the mailer exchange`() {
-    val rabbitTemplate = mockk<RabbitTemplate>(relaxed = true)
+  fun `activation email is queued for the mailer exchange`() {
+    val outbox = mockk<Outbox>(relaxed = true)
     val producer = AccountActivationMailer(
-      TransactionalMailSender(rabbitTemplate, MailerRabbitMQProperties("exchange", "routing")),
+      TransactionalMailSender(outbox, MailerRabbitMQProperties("exchange", "routing")),
       AccountActivationProperties("https://correcta.dev/activate/"),
     )
     val profile = Fixtures.profile()
@@ -28,7 +28,7 @@ class AccountActivationMailerTest {
     producer.sendAccountActivationEmail(profile, activation, "raw-token")
 
     verify {
-      rabbitTemplate.convertAndSend(
+      outbox.enqueue(
         "exchange",
         "routing",
         SendTransactionalMailRequest(

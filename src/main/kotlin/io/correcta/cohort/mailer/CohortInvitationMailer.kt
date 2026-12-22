@@ -13,7 +13,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** Queues transactional e-mails on the mailer RabbitMQ exchange. */
+/** Queues transactional e-mails for the mailer service. */
 @Component
 class CohortInvitationMailer(
   val transactionalMailSender: TransactionalMailSender,
@@ -23,7 +23,7 @@ class CohortInvitationMailer(
   /**
    * Queues the invitation e-mail for [invitee].
    *
-   * The message is sent only after the current transaction commits. A broker failure is logged and does not fail the request.
+   * The message is sent only after the current transaction commits. A broker failure delays it and does not fail the request.
    */
   fun sendCohortInvitationEmail(
     invitation: CohortMembershipInvitation,
@@ -50,7 +50,7 @@ class CohortInvitationMailer(
       ),
     )
 
-    transactionalMailSender.sendAfterCommit(request)
+    transactionalMailSender.send(request)
   }
 
   companion object {

@@ -1,44 +1,24 @@
 package io.correcta.core.mailer
 
-import org.slf4j.Logger
-import org.slf4j.LoggerFactory
-import org.springframework.amqp.AmqpException
-import org.springframework.amqp.rabbit.core.RabbitTemplate
+import io.correcta.core.outbox.Outbox
 import org.springframework.stereotype.Component
-import org.springframework.transaction.support.TransactionSynchronization
-import org.springframework.transaction.support.TransactionSynchronizationManager
 
-/** Publishes [SendTransactionalMailRequest]s to the `transactional-mail-sender` queue. */
+/** Queues [SendTransactionalMailRequest]s for the `transactional-mail-sender` service. */
 @Component
 class TransactionalMailSender(
-  val rabbitTemplate: RabbitTemplate,
+  val outbox: Outbox,
   val mailerRabbitMQProperties: MailerRabbitMQProperties,
 ) {
 
-  private val log: Logger = LoggerFactory.getLogger(TransactionalMailSender::class.java)
-
-  /** Publishes [request] now. A broker failure propagates to the caller. */
+  /**
+   * Stores [request] in the outbox, in the caller's transaction. It reaches RabbitMQ after the commit and is retried
+   * until the broker confirms it, for example while the mailer has not declared its exchange yet.
+   */
   fun send(request: SendTransactionalMailRequest) {
-    rabbitTemplate.convertAndSend(
+    outbox.enqueue(
       mailerRabbitMQProperties.exchange,
       mailerRabbitMQProperties.routingKey,
       request,
     )
-  }
-
-  /**
-   * Publishes [request] only after the current transaction commits. A broker failure is logged and does not fail the
-   * request. Needs an active transaction.
-   */
-  fun sendAfterCommit(request: SendTransactionalMailRequest) {
-    TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
-      override fun afterCommit() {
-        try {
-          send(request)
-        } catch (exception: AmqpException) {
-          log.error("Could not queue the e-mail {}", request.id, exception)
-        }
-      }
-    })
   }
 }

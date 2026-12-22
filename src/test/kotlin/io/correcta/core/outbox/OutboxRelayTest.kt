@@ -81,7 +81,7 @@ class OutboxRelayTest {
     assertEquals("m1", message.messageProperties.messageId)
     assertEquals(MessageDeliveryMode.PERSISTENT, message.messageProperties.deliveryMode)
     verify(operations).waitForConfirmsOrDie(5_000L)
-    verify(jdbc).update("UPDATE core.outbox_messages SET published_at = ? WHERE id = ?", Timestamp.from(now), "m1")
+    verify(jdbc).update("UPDATE core.outbox_messages SET published_at = ?, payload = '' WHERE id = ?", Timestamp.from(now), "m1")
   }
 
   @Test

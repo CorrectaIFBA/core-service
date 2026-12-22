@@ -9,14 +9,14 @@ import io.correcta.identities.entities.AccountActivation
 import io.correcta.identities.entities.InstitutionalProfile
 import org.springframework.stereotype.Component
 
-/** Publishes transactional e-mail requests to the mailer service through RabbitMQ. */
+/** Queues transactional e-mails for the mailer service. */
 @Component
 class AccountActivationMailer(
   val transactionalMailSender: TransactionalMailSender,
   val accountActivationProperties: AccountActivationProperties,
 ) {
 
-  /** Sends the account activation e-mail of [profile], with the link that contains the raw [token] of [activation]. */
+  /** Queues the account activation e-mail of [profile], with the link that contains the raw [token] of [activation]. */
   fun sendAccountActivationEmail(
     profile: InstitutionalProfile,
     activation: AccountActivation,

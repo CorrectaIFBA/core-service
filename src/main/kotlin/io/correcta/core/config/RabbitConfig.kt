@@ -8,9 +8,8 @@ import org.springframework.context.annotation.Configuration
 /**
  * Shared RabbitMQ configuration.
  *
- * Spring Boot applies a single [MessageConverter] bean to the `RabbitTemplate`. The identity and cohort mailers send
- * objects with `convertAndSend` and need JSON. The outbox relays and the listeners use raw `Message` bodies, so the
- * converter does not change them.
+ * Spring Boot applies a single [MessageConverter] bean to the `RabbitTemplate`. The outbox relay and the listeners use
+ * raw `Message` bodies, so the converter does not change them.
  */
 @Configuration
 class RabbitConfig {

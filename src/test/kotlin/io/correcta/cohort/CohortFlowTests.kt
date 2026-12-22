@@ -2,7 +2,7 @@ package io.correcta.cohort
 
 import io.correcta.cohort.api.CohortMembershipApi
 import io.correcta.cohort.api.CohortMembershipView
-import io.correcta.core.mailer.SendTransactionalMailRequest
+import io.correcta.core.outbox.OutboxMessageRepository
 import io.correcta.core.support.asProfile
 import io.correcta.identities.api.IdentityProfileApi
 import io.correcta.identities.api.ProfileView
@@ -13,10 +13,7 @@ import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyCollection
 import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.ArgumentMatchers.anyString
-import org.mockito.ArgumentMatchers.argThat
-import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
-import org.springframework.amqp.rabbit.core.RabbitTemplate
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
 import org.springframework.boot.test.context.SpringBootTest
@@ -40,13 +37,11 @@ import kotlin.test.assertTrue
 class CohortFlowTests(
   @Autowired val mockMvc: MockMvc,
   @Autowired val cohortMembershipApi: CohortMembershipApi,
+  @Autowired val outboxMessageRepository: OutboxMessageRepository,
 ) {
 
   @MockitoBean
   lateinit var identityProfileApi: IdentityProfileApi
-
-  @MockitoBean
-  lateinit var rabbitTemplate: RabbitTemplate
 
   @BeforeEach
   fun mockIdentity() {
@@ -162,11 +157,8 @@ class CohortFlowTests(
       jsonPath("$[1].status") { value("AVAILABLE") }
     }
 
-    verify(rabbitTemplate).convertAndSend(
-      anyString(),
-      anyString(),
-      argThat<Any> { (it as SendTransactionalMailRequest).to.single().email == "student-invite@example.edu" },
-    )
+    val invitationMails = outboxMessageRepository.findAll().filter { "student-invite@example.edu" in it.payload }
+    assertEquals("send-transactional-mail-exchange", invitationMails.single().exchange)
 
     mockMvc.get("/cohort-invitations") {
       asProfile("student-invite", "STUDENT")

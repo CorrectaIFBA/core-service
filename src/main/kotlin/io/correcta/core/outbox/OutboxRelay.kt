@@ -18,6 +18,7 @@ import java.time.Duration
  * Publishes the outbox to RabbitMQ. A row is marked published only after the broker confirms it;
  * a crash in between publishes it again, so consumers must be idempotent.
  * Failed rows back off exponentially, up to 5 minutes.
+ * The payload is erased once published: activation e-mails carry the raw token, which is stored only as a hash elsewhere.
  *
  * Plain JDBC on purpose: the relay polls every second, and through Hibernate each poll would be
  * printed whenever `spring.jpa.show-sql` is on.
@@ -65,7 +66,7 @@ class OutboxRelay(
     for (message in batch) {
       try {
         publish(message)
-        jdbcTemplate.update("UPDATE core.outbox_messages SET published_at = ? WHERE id = ?", Timestamp.from(clock.instant()), message.id)
+        jdbcTemplate.update("UPDATE core.outbox_messages SET published_at = ?, payload = '' WHERE id = ?", Timestamp.from(clock.instant()), message.id)
         published++
       } catch (exception: RuntimeException) {
         val attempts = message.attempts + 1
