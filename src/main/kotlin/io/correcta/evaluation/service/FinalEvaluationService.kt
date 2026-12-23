@@ -2,6 +2,7 @@ package io.correcta.evaluation.service
 
 import io.correcta.assessment.api.AssessmentApi
 import io.correcta.assessment.api.AssessmentQuestionView
+import io.correcta.assessment.api.AssessmentTestcaseView
 import io.correcta.core.outbox.Outbox
 import io.correcta.core.utils.SourceCodeExt.trimBlankLines
 import io.correcta.evaluation.api.messaging.EvaluationMessaging
@@ -40,7 +41,8 @@ class FinalEvaluationService(
   /**
    * The first trigger of a submission creates its evaluation, with one pending result per test case and per criterion, and
    * dispatches both parts. A trigger with [TriggerEvaluationRequest.reevaluatedParts] runs those parts of the existing
-   * evaluation again, against the question as it is now. Any other repeated trigger is ignored.
+   * evaluation again, against the question as it is now; [TriggerEvaluationRequest.reevaluatedTestCaseIds] limits the test
+   * cases to those. Any other repeated trigger is ignored.
    */
   @Transactional
   fun execute(request: TriggerEvaluationRequest) {
@@ -74,23 +76,31 @@ class FinalEvaluationService(
       criteriaEvaluationStatus = EvaluationStatus.QUEUED,
     )
 
+    val testcasesToRun = if (existing == null) question.testcases else existing.testCasesToRunAgain(question, request.reevaluatedTestCaseIds)
+    val runsTestCases = EvaluationPart.TEST_CASES in parts && (testcasesToRun.isNotEmpty() || request.reevaluatedTestCaseIds == null)
+
+    if (!runsTestCases && EvaluationPart.CRITERIA !in parts) {
+      log.info("Submission {} has no result of the edited test cases; nothing to run again.", submissionId)
+
+      return
+    }
+
     // Old results leave before new ones come in: their unique indexes would clash in one flush.
-    if (EvaluationPart.TEST_CASES in parts) evaluation.testCaseResults.clear()
+    if (runsTestCases) {
+      val keptIds = question.testcases.map { it.id }.toSet() - testcasesToRun.map { it.id }.toSet()
+
+      evaluation.testCaseResults.removeAll { it.testCaseId !in keptIds }
+    }
     if (EvaluationPart.CRITERIA in parts) evaluation.criterionResults.clear()
     if (existing != null) evaluationRepository.saveAndFlush(evaluation)
 
-    if (EvaluationPart.TEST_CASES in parts) evaluation.prepareTestCases(question)
+    if (runsTestCases) evaluation.prepareTestCases(testcasesToRun)
     if (EvaluationPart.CRITERIA in parts) evaluation.prepareCriteria(question)
 
-    evaluation.refreshStatus()
-
-    // Nothing to run in either part: refreshStatus never says so, the evaluation does.
-    if (evaluation.testCaseEvaluationStatus == EvaluationStatus.SKIPPED && evaluation.criteriaEvaluationStatus == EvaluationStatus.SKIPPED) {
-      evaluation.status = EvaluationStatus.SKIPPED
-    }
+    evaluation.refreshStatusOrSkip()
 
     val saved = evaluationRepository.saveAndFlush(evaluation)
-    val dispatchesTestCases = EvaluationPart.TEST_CASES in parts && saved.testCaseEvaluationStatus != EvaluationStatus.SKIPPED
+    val dispatchesTestCases = runsTestCases && saved.testCaseEvaluationStatus != EvaluationStatus.SKIPPED
     val dispatchesCriteria = EvaluationPart.CRITERIA in parts && saved.criteriaEvaluationStatus != EvaluationStatus.SKIPPED
 
     if (dispatchesTestCases) {
@@ -103,7 +113,7 @@ class FinalEvaluationService(
           harness = question.harness,
           sourceCode = request.sourceCode,
           language = request.language,
-          testCases = question.testcases,
+          testCases = testcasesToRun,
         ),
       )
     }
@@ -128,24 +138,69 @@ class FinalEvaluationService(
       saved.id,
       submissionId,
       if (existing == null) "created" else "re-evaluated ($parts)",
-      question.testcases.size,
+      testcasesToRun.size,
       if (dispatchesTestCases) "dispatched" else "kept",
       question.criteria.size,
       if (dispatchesCriteria) "dispatched" else "kept",
     )
   }
 
-  /** A fresh test case run under a new dispatcher id: one pending result per test case, or SKIPPED without any. */
-  private fun Evaluation.prepareTestCases(question: AssessmentQuestionView) {
+  /**
+   * The test cases of the question to run again when only [editedIds] changed: the ones this evaluation has a result of,
+   * plus the ones still waiting for the run that this one replaces. Every test case when [editedIds] is null, or when the
+   * last run failed or was cancelled and so left no results worth keeping.
+   */
+  private fun Evaluation.testCasesToRunAgain(question: AssessmentQuestionView, editedIds: Set<String>?): List<AssessmentTestcaseView> {
+    if (editedIds == null || testCaseEvaluationStatus == EvaluationStatus.FAILED || testCaseEvaluationStatus == EvaluationStatus.CANCELLED) {
+      return question.testcases
+    }
+
+    val resultIds = testCaseResults
+      .filter { it.testCaseId in editedIds || it.isUnfinished() }
+      .map { it.testCaseId }
+      .toSet()
+
+    return question.testcases.filter { it.id in resultIds }
+  }
+
+  /**
+   * Removes the results of deleted test cases and criteria from every evaluation of the question. The percentage follows,
+   * because it is computed from the results left. A part left without results becomes SKIPPED.
+   */
+  @Transactional
+  fun removeResults(assessmentId: String, questionId: String, testCaseIds: Set<String>, criterionIds: Set<String>) {
+    for (evaluation in evaluationRepository.findByAssessmentIdAndQuestionId(assessmentId, questionId)) {
+      val removedTestCases = evaluation.testCaseResults.removeAll { it.testCaseId in testCaseIds }
+      val removedCriteria = evaluation.criterionResults.removeAll { it.criterionId in criterionIds }
+
+      if (removedTestCases && evaluation.testCaseResults.isEmpty()) evaluation.testCaseEvaluationStatus = EvaluationStatus.SKIPPED
+      if (removedCriteria && evaluation.criterionResults.isEmpty()) evaluation.criteriaEvaluationStatus = EvaluationStatus.SKIPPED
+      if (removedTestCases || removedCriteria) evaluation.refreshStatusOrSkip()
+    }
+
+    log.info("Removed the results of test cases {} and criteria {} from question {}.", testCaseIds, criterionIds, questionId)
+  }
+
+  /** [refreshStatus], but SKIPPED when both parts are: refreshStatus never says so. */
+  private fun Evaluation.refreshStatusOrSkip() {
+    refreshStatus()
+
+    if (testCaseEvaluationStatus == EvaluationStatus.SKIPPED && criteriaEvaluationStatus == EvaluationStatus.SKIPPED) {
+      status = EvaluationStatus.SKIPPED
+    }
+  }
+
+  /** A fresh run of [testcases] under a new dispatcher id: one pending result per test case, or SKIPPED without any. */
+  private fun Evaluation.prepareTestCases(testcases: List<AssessmentTestcaseView>) {
     testCaseDispatchId = UUID.randomUUID().toString()
-    testCaseEvaluationStatus = if (question.testcases.isEmpty()) EvaluationStatus.SKIPPED else EvaluationStatus.QUEUED
+    testCaseEvaluationStatus = if (testcases.isEmpty()) EvaluationStatus.SKIPPED else EvaluationStatus.QUEUED
     compilationSucceeded = null
     compilationMessage = null
     errorMessage = null
     lastSequenceNumber = null
 
     // Hibernate's association management (build.gradle.kts) adds each result to testCaseResults.
-    question.testcases.sortedBy { it.position }.forEach { testcase ->
+    testcases.sortedBy { it.position }.forEach { testcase ->
       TestCaseResult(
         evaluation = this,
         testCaseId = testcase.id,
@@ -332,9 +387,11 @@ class FinalEvaluationService(
 
   private fun Evaluation.closeUnfinishedResults(status: TestCaseResultStatus) {
     testCaseResults
-      .filter { it.status == TestCaseResultStatus.PENDING || it.status == TestCaseResultStatus.RUNNING }
+      .filter { it.isUnfinished() }
       .forEach { it.status = status }
   }
+
+  private fun TestCaseResult.isUnfinished(): Boolean = status == TestCaseResultStatus.PENDING || status == TestCaseResultStatus.RUNNING
 
   companion object {
     private val log = LoggerFactory.getLogger(FinalEvaluationService::class.java)

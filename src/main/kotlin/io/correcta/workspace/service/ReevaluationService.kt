@@ -13,7 +13,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /**
- * Faculty ask for a student's submission to be evaluated again: the latest submission of every question goes back to
+ * Evaluates submissions again, when faculty ask for a student's or edit a question. For a student: the latest submission of every question goes back to
  * the evaluation module with the parts to run again, and the student's grades may be cleared with it. The results replace the earlier ones as they come.
  */
 @Service
@@ -60,6 +60,31 @@ class ReevaluationService(
     log.info("Faculty {} asked to re-evaluate {} of {} questions of student {} in {}.", authenticatedProfileId, parts, submissions.size, studentProfileId, assessmentId)
 
     return ReevaluateSubmissionResponse(questionCount = submissions.size)
+  }
+
+  /**
+   * Evaluates the latest submission of every student in the question again, after faculty edited [testcaseIds] or the
+   * criteria. Only the edited test cases run; the LLM rates every criterion. Grades are kept.
+   */
+  @Transactional
+  fun reevaluateQuestion(assessmentId: String, questionId: String, testcaseIds: Set<String>, criteriaEdited: Boolean) {
+    val parts = setOfNotNull(
+      EvaluationPart.TEST_CASES.takeIf { testcaseIds.isNotEmpty() },
+      EvaluationPart.CRITERIA.takeIf { criteriaEdited },
+    )
+
+    val submissions = assessmentQuestionWorkspaceRepository.findByAssessmentIdAndQuestionId(assessmentId, questionId)
+      .mapNotNull { workspace ->
+        assessmentQuestionSubmissionRepository.findFirstByWorkspaceIdOrderBySubmissionNumberDesc(workspace.id!!).orElse(null)?.let { workspace to it }
+      }
+
+    for ((workspace, submission) in submissions) {
+      workspaceEvaluationService.triggerEvaluationOrchestrator(
+        FinalEvaluationRequest(submission, workspace, reevaluatedParts = parts, reevaluatedTestCaseIds = testcaseIds),
+      )
+    }
+
+    log.info("Question {} of {} was edited: re-evaluating {} of {} submissions.", questionId, assessmentId, parts, submissions.size)
   }
 
   companion object {

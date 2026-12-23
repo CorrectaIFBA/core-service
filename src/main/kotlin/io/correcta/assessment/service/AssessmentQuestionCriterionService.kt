@@ -17,6 +17,7 @@ class AssessmentQuestionCriterionService(
   val assessmentQuestionCriterionRepository: AssessmentQuestionCriterionRepository,
   val assessmentAccessService: AssessmentAccessService,
   val assessmentQuestionReader: AssessmentQuestionReader,
+  val questionChangeAnnouncer: QuestionChangeAnnouncer,
 ) {
 
   /** Lists the criteria of the question, ordered by creation date. Faculty only: students get [ForbiddenException] (403). */
@@ -58,7 +59,7 @@ class AssessmentQuestionCriterionService(
     return GetAssessmentQuestionCriterionResponse.fromCriterion(criterion)
   }
 
-  /** Replaces the fields of a criterion. */
+  /** Replaces the fields of a criterion. A change makes the LLM evaluate the submissions again. */
   @Transactional
   fun updateCriterion(
     assessmentId: String,
@@ -71,16 +72,22 @@ class AssessmentQuestionCriterionService(
 
     val criterion = assessmentQuestionReader.getCriterionOfQuestion(questionId, criterionId)
 
+    val previous = criterion.ratedFields()
+
     criterion.title = request.title.trim()
     criterion.description = request.description
     criterion.weight = request.weight!!
 
     val updatedCriterion = assessmentQuestionCriterionRepository.save(criterion)
 
+    if (updatedCriterion.ratedFields() != previous) questionChangeAnnouncer.criteriaEdited(assessmentId, questionId)
+
     return GetAssessmentQuestionCriterionResponse.fromCriterion(updatedCriterion)
   }
 
-  /** Sets the weight of each listed criterion to its own value. Throws [BadRequestException] (400) on repeated IDs. */
+  /**
+   * Sets the weight of each listed criterion to its own value. A change makes the LLM evaluate the submissions again. Throws [BadRequestException] (400) on repeated IDs.
+   */
   @Transactional
   fun bulkUpdateCriteria(
     assessmentId: String,
@@ -98,14 +105,18 @@ class AssessmentQuestionCriterionService(
 
     val criteria = assessmentQuestionReader.getCriteriaOfQuestion(questionId, weightsById.keys.toList())
 
+    val hasChanges = criteria.any { it.weight != weightsById.getValue(it.id!!) }
+
     criteria.forEach { it.weight = weightsById.getValue(it.id!!) }
+
+    if (hasChanges) questionChangeAnnouncer.criteriaEdited(assessmentId, questionId)
 
     return assessmentQuestionCriterionRepository
       .saveAll(criteria)
       .map { GetAssessmentQuestionCriterionResponse.fromCriterion(it) }
   }
 
-  /** Deletes a criterion. */
+  /** Deletes a criterion and its results. */
   @Transactional
   fun deleteCriterion(assessmentId: String, questionId: String, criterionId: String) {
     assessmentAccessService.findManageableAssessment(assessmentId)
@@ -114,9 +125,10 @@ class AssessmentQuestionCriterionService(
     val criterion = assessmentQuestionReader.getCriterionOfQuestion(questionId, criterionId)
 
     assessmentQuestionCriterionRepository.delete(criterion)
+    questionChangeAnnouncer.criteriaDeleted(assessmentId, questionId, listOf(criterionId))
   }
 
-  /** Deletes the listed criteria. Throws [BadRequestException] (400) when the list is empty. */
+  /** Deletes the listed criteria and their results. Throws [BadRequestException] (400) when the list is empty. */
   @Transactional
   fun bulkDeleteCriteria(assessmentId: String, questionId: String, criterionIds: List<String>) {
     assessmentAccessService.findManageableAssessment(assessmentId)
@@ -129,5 +141,8 @@ class AssessmentQuestionCriterionService(
     val criteria = assessmentQuestionReader.getCriteriaOfQuestion(questionId, criterionIds)
 
     assessmentQuestionCriterionRepository.deleteAll(criteria)
+    questionChangeAnnouncer.criteriaDeleted(assessmentId, questionId, criterionIds)
   }
+
+  private fun AssessmentQuestionCriterion.ratedFields(): List<Any> = listOf(title, description, weight)
 }

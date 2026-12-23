@@ -29,6 +29,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.mockito.Mockito.verify
+import org.mockito.Mockito.verifyNoInteractions
 import org.springframework.mock.web.MockMultipartFile
 
 class AssessmentQuestionTestcaseServiceTest {
@@ -38,7 +39,9 @@ class AssessmentQuestionTestcaseServiceTest {
   private val accessService = mock<AssessmentAccessService>()
   private val sessionRepository = mock<AssessmentSessionRepository>()
 
-  private val service = AssessmentQuestionTestcaseService(testcaseRepository, accessService, sessionRepository, AssessmentQuestionReader(questionRepository, testcaseRepository, mock()))
+  private val announcer = mock<QuestionChangeAnnouncer>()
+
+  private val service = AssessmentQuestionTestcaseService(testcaseRepository, accessService, sessionRepository, AssessmentQuestionReader(questionRepository, testcaseRepository, mock()), announcer)
 
   private val assessment = assessment()
   private val question = question(assessment)
@@ -160,6 +163,33 @@ class AssessmentQuestionTestcaseServiceTest {
   }
 
   @Test
+  fun `announces the edited test cases, unless only the position or nothing changed`() {
+    val same = UpdateAssessmentQuestionTestcaseRequest(
+      position = 9,
+      input = public.input,
+      expectedOutput = public.expectedOutput,
+      timeLimitSeconds = public.timeLimitSeconds,
+      memoryLimitMB = public.memoryLimitMB,
+      type = public.type,
+    )
+    service.updateTestcase(assessmentId, questionId, public.id!!, same)
+    verifyNoInteractions(announcer)
+
+    service.updateTestcase(assessmentId, questionId, public.id!!, updateRequest())
+    verify(announcer).testcasesEdited(assessmentId, questionId, listOf("testcase-1"))
+  }
+
+  @Test
+  fun `bulk edits announce only the test cases that changed`() {
+    val ids = listOf(public.id!!, private.id!!)
+    whenever(testcaseRepository.findByQuestionIdAndIdInOrderByPositionAsc(questionId, ids)).thenReturn(listOf(public, private))
+
+    service.bulkUpdateTestcases(assessmentId, questionId, BulkUpdateAssessmentQuestionTestcaseRequest(ids, null, null, PRIVATE))
+
+    verify(announcer).testcasesEdited(assessmentId, questionId, listOf("testcase-1"))
+  }
+
+  @Test
   fun `updating to a taken position or an unknown test case fails`() {
     whenever(testcaseRepository.findByQuestionIdAndPosition(questionId, 2)).thenReturn(private)
 
@@ -192,6 +222,7 @@ class AssessmentQuestionTestcaseServiceTest {
   fun `deletes test cases, keeping grading test cases once students start`() {
     service.deleteTestcase(assessmentId, questionId, private.id!!)
     verify(testcaseRepository).delete(private)
+    verify(announcer).testcasesDeleted(assessmentId, questionId, listOf(private.id!!))
 
     whenever(sessionRepository.existsByAssessmentId(assessmentId)).thenReturn(true)
     service.deleteTestcase(assessmentId, questionId, public.id!!)
@@ -208,6 +239,7 @@ class AssessmentQuestionTestcaseServiceTest {
 
     service.bulkDeleteTestcases(assessmentId, questionId, ids)
     verify(testcaseRepository).deleteAll(listOf(public, private))
+    verify(announcer).testcasesDeleted(assessmentId, questionId, ids)
 
     assertThrows<BadRequestException> { service.bulkDeleteTestcases(assessmentId, questionId, emptyList()) }
     assertThrows<NotFoundException> { service.bulkDeleteTestcases(assessmentId, questionId, listOf("missing")) }

@@ -20,6 +20,7 @@ import io.correcta.evaluation.entities.EvaluationStatus
 import io.correcta.evaluation.entities.SourcePosition
 import io.correcta.evaluation.entities.TestCaseResult
 import io.correcta.evaluation.entities.TestCaseResultStatus
+import io.correcta.evaluation.messaging.evaluation.models.DispatchWorkerRequest
 import io.correcta.evaluation.messaging.events.models.CriterionEvaluationEvidence
 import io.correcta.evaluation.messaging.events.models.CriterionEvaluationResult
 import io.correcta.evaluation.messaging.events.models.EvaluationEvent
@@ -232,6 +233,126 @@ class FinalEvaluationServiceTests {
     assertEquals(EvaluationStatus.RUNNING, evaluation.status)
     verify(outbox).enqueue((Mockito.eq(EvaluationMessaging.EXCHANGE) ?: ""), (Mockito.eq(EvaluationMessaging.DISPATCH_LLM_GATEWAY_KEY) ?: ""), any<Any>() ?: Unit)
     verify(outbox, never()).enqueue(anyString(), (Mockito.eq(EvaluationMessaging.DISPATCH_RUNNER_KEY) ?: ""), any<Any>() ?: Unit)
+  }
+
+  private fun stubQuestion(vararg testCaseIds: String) {
+    `when`(assessmentApi.getQuestion("a1", "q1", "C", null)).thenReturn(
+      AssessmentQuestionView(
+        id = "q1",
+        assessmentId = "a1",
+        statement = "",
+        language = "C",
+        harness = "",
+        testcases = testCaseIds.mapIndexed { index, id -> testcase(id, index, TestcaseType.PUBLIC) },
+        criteria = emptyList(),
+      ),
+    )
+    `when`(repository.saveAndFlush(any(Evaluation::class.java))).thenAnswer { it.arguments[0] }
+  }
+
+  private fun rerunTestCases(vararg ids: String) = service.execute(
+    request.copy(reevaluatedParts = setOf(EvaluationPart.TEST_CASES), reevaluatedTestCaseIds = ids.toSet()),
+  )
+
+  private fun dispatchedTestCaseIds(): List<String> {
+    val payload = Mockito.mockingDetails(outbox).invocations
+      .last { it.method.name == "enqueue" && it.arguments[1] == EvaluationMessaging.DISPATCH_RUNNER_KEY }
+      .arguments[2] as DispatchWorkerRequest
+
+    return payload.testCases.map { it.id }
+  }
+
+  private fun Evaluation.statusesById() = testCaseResults.associate { it.testCaseId to it.status }
+
+  @Test
+  fun `runs only the edited test case again and keeps the other results`() {
+    val evaluation = evaluation("t1", "t2").apply {
+      testCaseEvaluationStatus = EvaluationStatus.COMPLETED
+      testCaseResults.forEach { it.status = TestCaseResultStatus.PASSED }
+    }
+    `when`(repository.findBySubmissionId("sub1")).thenReturn(evaluation)
+    stubQuestion("t1", "t2", "t3")
+
+    rerunTestCases("t2", "t3")
+
+    assertEquals(mapOf("t1" to TestCaseResultStatus.PASSED, "t2" to TestCaseResultStatus.PENDING), evaluation.statusesById())
+    assertEquals(listOf("t2"), dispatchedTestCaseIds())
+    assertEquals(EvaluationStatus.QUEUED, evaluation.testCaseEvaluationStatus)
+    assertTrue(evaluation.testCaseDispatchId != "e1")
+  }
+
+  @Test
+  fun `an edit during a run also runs the test cases that run had not finished`() {
+    val evaluation = evaluation("t1", "t2", "t3").apply {
+      testCaseEvaluationStatus = EvaluationStatus.RUNNING
+      testCaseResults[0].status = TestCaseResultStatus.PASSED
+      testCaseResults[1].status = TestCaseResultStatus.PASSED
+    }
+    `when`(repository.findBySubmissionId("sub1")).thenReturn(evaluation)
+    stubQuestion("t1", "t2", "t3")
+
+    rerunTestCases("t1")
+
+    assertEquals(listOf("t1", "t3"), dispatchedTestCaseIds())
+    assertEquals(TestCaseResultStatus.PASSED, evaluation.statusesById()["t2"])
+  }
+
+  @Test
+  fun `an edit after a failed run runs every test case`() {
+    val evaluation = evaluation("t1", "t2").apply {
+      testCaseEvaluationStatus = EvaluationStatus.FAILED
+      testCaseResults.forEach { it.status = TestCaseResultStatus.SKIPPED }
+    }
+    `when`(repository.findBySubmissionId("sub1")).thenReturn(evaluation)
+    stubQuestion("t1", "t2")
+
+    rerunTestCases("t1")
+
+    assertEquals(listOf("t1", "t2"), dispatchedTestCaseIds())
+  }
+
+  @Test
+  fun `an edited test case the evaluation never ran changes nothing`() {
+    val evaluation = evaluation("t1").apply {
+      testCaseEvaluationStatus = EvaluationStatus.COMPLETED
+      testCaseResults.single().status = TestCaseResultStatus.PASSED
+    }
+    `when`(repository.findBySubmissionId("sub1")).thenReturn(evaluation)
+    stubQuestion("t1", "t2")
+
+    rerunTestCases("t2")
+
+    assertEquals("e1", evaluation.testCaseDispatchId)
+    verify(outbox, never()).enqueue(anyString(), anyString(), any<Any>() ?: Unit)
+  }
+
+  @Test
+  fun `removes the results of deleted test cases and criteria`() {
+    val evaluation = evaluation("t1", "t2").apply {
+      status = EvaluationStatus.COMPLETED
+      testCaseEvaluationStatus = EvaluationStatus.COMPLETED
+      criteriaEvaluationStatus = EvaluationStatus.COMPLETED
+      testCaseResults[0].status = TestCaseResultStatus.PASSED
+      testCaseResults[1].status = TestCaseResultStatus.WRONG_ANSWER
+      CriterionResult(evaluation = this, criterionId = "c1", title = "t", description = "d", weight = 1.0)
+    }
+    `when`(repository.findByAssessmentIdAndQuestionId("a1", "q1")).thenReturn(listOf(evaluation))
+
+    service.removeResults("a1", "q1", setOf("t2"), emptySet())
+
+    assertEquals(listOf("t1"), evaluation.testCaseResults.map { it.testCaseId })
+    assertEquals(100.0, GetSubmissionResultResponse.percentageOf(evaluation))
+    assertEquals(1, evaluation.criterionResults.size)
+
+    service.removeResults("a1", "q1", emptySet(), setOf("c1"))
+
+    assertTrue(evaluation.criterionResults.isEmpty())
+    assertEquals(EvaluationStatus.SKIPPED, evaluation.criteriaEvaluationStatus)
+    assertEquals(EvaluationStatus.COMPLETED, evaluation.status)
+
+    service.removeResults("a1", "q1", setOf("t1"), emptySet())
+
+    assertEquals(EvaluationStatus.SKIPPED, evaluation.status)
   }
 
   @Test

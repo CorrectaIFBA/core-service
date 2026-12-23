@@ -22,6 +22,7 @@ class AssessmentQuestionTestcaseService(
   val assessmentAccessService: AssessmentAccessService,
   val assessmentSessionRepository: AssessmentSessionRepository,
   val assessmentQuestionReader: AssessmentQuestionReader,
+  val questionChangeAnnouncer: QuestionChangeAnnouncer,
 ) {
 
   /** Lists the test cases visible to the caller, ordered by position. Students only see list-visible types. */
@@ -69,7 +70,7 @@ class AssessmentQuestionTestcaseService(
     return GetAssessmentQuestionTestcaseResponse.fromTestcase(testcase, isFaculty = true)
   }
 
-  /** Replaces the fields of a test case. The new position must be free. */
+  /** Replaces the fields of a test case. The new position must be free. A change to what runs is run again on the submissions. */
   @Transactional
   fun updateTestcase(
     assessmentId: String,
@@ -81,6 +82,7 @@ class AssessmentQuestionTestcaseService(
     assessmentQuestionReader.getQuestionOfAssessment(assessmentId, questionId)
 
     val testcase = assessmentQuestionReader.getTestcaseOfQuestion(questionId, testcaseId)
+    val previousRun = testcase.runFields()
     val newPosition = request.position?.takeIf { it != testcase.position }
 
     if (newPosition != null) {
@@ -96,10 +98,12 @@ class AssessmentQuestionTestcaseService(
 
     val updatedTestcase = assessmentQuestionTestcaseRepository.save(testcase)
 
+    if (updatedTestcase.runFields() != previousRun) questionChangeAnnouncer.testcasesEdited(assessmentId, questionId, listOf(testcaseId))
+
     return GetAssessmentQuestionTestcaseResponse.fromTestcase(updatedTestcase, isFaculty = true)
   }
 
-  /** Applies the non-null fields of the request to every listed test case. */
+  /** Applies the non-null fields of the request to every listed test case. The ones that changed run again on the submissions. */
   @Transactional
   fun bulkUpdateTestcases(
     assessmentId: String,
@@ -111,6 +115,8 @@ class AssessmentQuestionTestcaseService(
 
     val testcases = assessmentQuestionReader.getTestcasesOfQuestion(questionId, request.testCaseIds)
 
+    val previousRunsById = testcases.associate { it.id!! to it.runFields() }
+
     val updatedTestcases = testcases.map { testcase ->
       request.timeLimitSeconds?.let { testcase.timeLimitSeconds = it }
       request.memoryLimitMB?.let { testcase.memoryLimitMB = it }
@@ -119,10 +125,14 @@ class AssessmentQuestionTestcaseService(
       assessmentQuestionTestcaseRepository.save(testcase)
     }
 
+    val editedIds = updatedTestcases.filter { it.runFields() != previousRunsById[it.id!!] }.map { it.id!! }
+
+    questionChangeAnnouncer.testcasesEdited(assessmentId, questionId, editedIds)
+
     return updatedTestcases.map { GetAssessmentQuestionTestcaseResponse.fromTestcase(it, isFaculty = true) }
   }
 
-  /** Deletes a test case. After a student starts, only `PUBLIC` test cases can be deleted. */
+  /** Deletes a test case and its results. After a student starts, only `PUBLIC` test cases can be deleted. */
   @Transactional
   fun deleteTestcase(assessmentId: String, questionId: String, testcaseId: String) {
     assessmentAccessService.findManageableAssessment(assessmentId)
@@ -133,6 +143,7 @@ class AssessmentQuestionTestcaseService(
     assertTestcasesCanBeDeleted(assessmentId, listOf(testcase))
 
     assessmentQuestionTestcaseRepository.delete(testcase)
+    questionChangeAnnouncer.testcasesDeleted(assessmentId, questionId, listOf(testcaseId))
   }
 
   /** Deletes the listed test cases, with the same rule as [deleteTestcase]. */
@@ -150,6 +161,7 @@ class AssessmentQuestionTestcaseService(
     assertTestcasesCanBeDeleted(assessmentId, testcases)
 
     assessmentQuestionTestcaseRepository.deleteAll(testcases)
+    questionChangeAnnouncer.testcasesDeleted(assessmentId, questionId, testcaseIds)
   }
 
   /** Creates one test case per pair of lines of [inputs] and [outputs]. Both files must have the same number of lines. */
@@ -218,6 +230,9 @@ class AssessmentQuestionTestcaseService(
       .saveAll(reorderedTestcases)
       .map { GetAssessmentQuestionTestcaseResponse.fromTestcase(it, isFaculty = true) }
   }
+
+  /** The fields a submission's result depends on; the position is not one of them. */
+  private fun AssessmentQuestionTestcase.runFields(): List<Any> = listOf(input, expectedOutput, timeLimitSeconds, memoryLimitMB, type)
 
   private fun findNextTestcasePosition(questionId: String): Int = (assessmentQuestionTestcaseRepository.findMaxPositionByQuestionId(questionId) ?: 0) + 1
 

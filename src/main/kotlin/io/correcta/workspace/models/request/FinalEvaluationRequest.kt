@@ -6,11 +6,15 @@ import io.correcta.evaluation.api.messaging.TriggerEvaluationRequest
 import io.correcta.workspace.entities.AssessmentQuestionSubmission
 import io.correcta.workspace.entities.AssessmentQuestionWorkspace
 
-/** Official evaluation of a submission; the result is tied to [submission]. [reevaluatedParts] runs those parts of it again. */
+/**
+ * Official evaluation of a submission; the result is tied to [submission]. [reevaluatedParts] runs those parts of it
+ * again, the test cases limited to [reevaluatedTestCaseIds] when given.
+ */
 data class FinalEvaluationRequest(
   val submission: AssessmentQuestionSubmission,
   val workspace: AssessmentQuestionWorkspace,
   val reevaluatedParts: Set<EvaluationPart>? = null,
+  val reevaluatedTestCaseIds: Set<String>? = null,
 ) : EvaluationRequest {
 
   override fun toPayload() = TriggerEvaluationRequest(
@@ -26,5 +30,6 @@ data class FinalEvaluationRequest(
     questionId = workspace.questionId,
     studentProfileId = workspace.studentProfileId,
     reevaluatedParts = reevaluatedParts,
+    reevaluatedTestCaseIds = reevaluatedTestCaseIds,
   )
 }

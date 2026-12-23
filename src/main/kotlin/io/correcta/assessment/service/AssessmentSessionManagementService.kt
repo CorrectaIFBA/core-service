@@ -106,7 +106,10 @@ class AssessmentSessionManagementService(
       .map(GetAssessmentSessionEventResponse::fromEvent)
   }
 
-  /** Reopens a finished session of a published assessment until now plus the extra minutes. */
+  /**
+   * Reopens a finished session of a published assessment until now plus the extra minutes. The student's grades are
+   * cleared only when the request asks for it.
+   */
   @Transactional
   fun reopenSession(assessmentId: String, sessionId: String, request: SessionTimeChangeRequest): GetAssessmentSessionResponse {
     val assessment = assessmentAccessService.findManageableAssessment(assessmentId)

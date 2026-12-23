@@ -24,6 +24,8 @@ interface AssessmentQuestionWorkspaceRepository :
 
   fun findByStudentProfileIdAndAssessmentId(studentProfileId: String, assessmentId: String): List<AssessmentQuestionWorkspace>
 
+  fun findByAssessmentIdAndQuestionId(assessmentId: String, questionId: String): List<AssessmentQuestionWorkspace>
+
   fun findByIdAndStudentProfileId(id: String, studentProfileId: String): Optional<AssessmentQuestionWorkspace>
 
   /**

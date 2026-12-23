@@ -1,6 +1,5 @@
 package io.correcta.evaluation.api.messaging
 
-import io.correcta.evaluation.api.messaging.EvaluationType
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
@@ -44,4 +43,7 @@ data class TriggerEvaluationRequest(
 
   @field:Schema(description = "FINAL only. The parts to run again on the submission's existing evaluation; null for its first evaluation.")
   val reevaluatedParts: Set<EvaluationPart>? = null,
+
+  @field:Schema(description = "With TEST_CASES in reevaluatedParts: the only test cases to run again, keeping the results of the others; null runs every one.")
+  val reevaluatedTestCaseIds: Set<String>? = null,
 )
