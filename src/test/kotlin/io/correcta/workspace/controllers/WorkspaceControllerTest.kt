@@ -99,6 +99,17 @@ class WorkspaceControllerTest(
   }
 
   @Test
+  fun `PUT draft accepts a weak If-Match and still rejects a stale one`() {
+    val id = workspaceId("q1")
+
+    saveDraft(id, "W/\"0\"").andExpect {
+      status { isOk() }
+      header { string("ETag", "\"1\"") }
+    }
+    saveDraft(id, "W/\"0\"").andExpect { status { isPreconditionFailed() } }
+  }
+
+  @Test
   fun `PUT draft without If-Match returns 428`() {
     val id = workspaceId("q1")
 
@@ -118,7 +129,7 @@ class WorkspaceControllerTest(
   }
 
   @ParameterizedTest
-  @ValueSource(strings = ["0", "W/\"0\"", "*", "\"abc\"", "\"00\""])
+  @ValueSource(strings = ["0", "W/0", "*", "\"abc\"", "\"00\""])
   fun `PUT draft with malformed If-Match returns 400`(ifMatch: String) {
     val id = workspaceId("q1")
 

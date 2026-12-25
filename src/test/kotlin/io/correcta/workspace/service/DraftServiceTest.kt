@@ -72,6 +72,16 @@ class DraftServiceTest {
   }
 
   @Test
+  fun `createDraft accepts an ETag weakened by a compressing proxy`() {
+    givenWorkspace(revision = 4)
+    `when`(workspaceRepository.updateCurrentRevision(WORKSPACE_ID, 5, 4)).thenReturn(1)
+
+    val response = drafts.createDraftForWorkspace(PROFILE_ID, WORKSPACE_ID, draftRequest(), "W/\"4\"")
+
+    assertEquals(5, response.revision)
+  }
+
+  @Test
   fun `createDraft fails with 412 when If-Match is stale and saves nothing`() {
     givenWorkspace(revision = 4)
 
@@ -97,7 +107,7 @@ class DraftServiceTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = ["3", "\"3", "3\"", "W/\"3\"", "\"007\"", "\"-1\"", "\"+3\"", "*", "\"1\",\"2\"", "", " ", "\"abc\"", "\"99999999999\""])
+  @ValueSource(strings = ["3", "\"3", "3\"", "w/\"3\"", "W/3", "\"007\"", "\"-1\"", "\"+3\"", "*", "\"1\",\"2\"", "", " ", "\"abc\"", "\"99999999999\""])
   fun `createDraft rejects malformed If-Match with 400`(ifMatch: String) {
     givenWorkspace(revision = 3)
 

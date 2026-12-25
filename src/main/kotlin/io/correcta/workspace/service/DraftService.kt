@@ -73,7 +73,12 @@ class DraftService(
     return PreconditionFailedException("O rascunho foi atualizado por outra sessão. Expected: $expected, current: $current.")
   }
 
-  /** Parses an ETag holding a quoted revision number, for example `"3"`. A workspace without drafts is `"0"`. */
+  /**
+   * Parses an ETag holding a quoted revision number, for example `"3"`. A workspace without drafts is `"0"`.
+   *
+   * The weak form `W/"3"` is accepted too: proxies that compress the response (Cloudflare, nginx) weaken the
+   * ETag, and the client sends it back as received. The revision number alone identifies the draft.
+   */
   private fun parseRevisionFromEtag(ifMatch: String): Int {
     val digits = REVISION_ETAG.matchEntire(ifMatch)?.groupValues?.get(1)
 
@@ -84,6 +89,6 @@ class DraftService(
   companion object {
     private val log = LoggerFactory.getLogger(DraftService::class.java)
 
-    private val REVISION_ETAG = Regex("""^"(0|[1-9][0-9]*)"$""")
+    private val REVISION_ETAG = Regex("""^(?:W/)?"(0|[1-9][0-9]*)"$""")
   }
 }
